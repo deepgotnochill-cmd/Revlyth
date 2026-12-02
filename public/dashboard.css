@@ -262,10 +262,5 @@ header{background:#141414}.topbrand{font-size:13px;color:#c9c9c9;border:1px soli
 .plate1 .printArt{background-size:auto 70%}
 .plate2 .printArt{background-size:auto 82%}
 
-.cursorCat{position:fixed;inset:0 auto auto 0;width:32px;height:24px;z-index:20;pointer-events:none;user-select:none}
-.cursorCat svg{display:block;transform:scaleX(var(--facing,1));overflow:visible}
-.cursorCat.trotting svg{animation:cat-trot .22s steps(2,end) infinite}
-.cursorCat.trotting .far{animation:cat-step .22s steps(2,end) infinite}
-@keyframes cat-trot{50%{transform:translateY(-2px) scaleX(var(--facing,1))}}
-@keyframes cat-step{50%{transform:translateX(2px)}}
-@media(prefers-reduced-motion:reduce),(hover:none),(pointer:coarse),print{.cursorCat{display:none}}
+.cursorCat{position:fixed;left:0;top:0;width:32px;height:32px;z-index:20;pointer-events:none;user-select:none;image-rendering:pixelated;background:transparent url('./oneko.gif') -96px -96px no-repeat}
+@media print{.cursorCat{display:none}}

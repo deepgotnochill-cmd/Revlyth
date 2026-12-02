@@ -341,55 +341,72 @@ render();
 request('./featured.json').then(r=>{if(sequence===0){report=r;render()}}).catch(()=>{if(sequence===0){error='Enter a repository URL to begin.';render()}});
 
 
+
+// Oneko sprite coordinates and behavior adapted from adryd325/oneko.js (MIT).
 function installCursorCat(){
   const motion=window.matchMedia?.('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
   if(!motion)return;
   const cat=document.createElement('div');
   cat.className='cursorCat';
-  cat.hidden=true;
   cat.setAttribute('aria-hidden','true');
-  cat.innerHTML=`<svg viewBox="0 0 32 24" width="32" height="24" shape-rendering="crispEdges" focusable="false">
-    <g fill="#fff" stroke="#161616" stroke-width="1.5" stroke-linejoin="round">
-      <path d="M9 17H5v-2H3v-4H1V7h3v4h2v3h4z"/>
-      <path class="paw far" d="M12 16h3v6h-4v-2h1zm11 0h3v6h-4v-2h1z"/>
-      <path d="M7 18v-5h2v-2h8V3h2l3 3h3l3-3h1v8h2v4h-3v2h-5v2h-3v3h-4v-3h-5v3H7z"/>
-    </g><path fill="#171717" d="M25 9h2v2h-2zm4 3h2v1h-2z"/></svg>`;
-  let x=0,y=0,targetX=0,targetY=0,frame=0,last=0;
-  function hide(){
-    cancelAnimationFrame(frame);frame=0;last=0;cat.hidden=true;
-    cat.classList.remove('trotting');
+  const frames                          ={
+    idle:[[3,3]],alert:[[7,3]],tired:[[3,2]],sleep:[[2,0],[2,1]],
+    scratch:[[5,0],[6,0],[7,0]],wallN:[[0,0],[0,1]],wallS:[[7,1],[6,2]],
+    wallE:[[2,2],[2,3]],wallW:[[4,0],[4,1]],
+    N:[[1,2],[1,3]],NE:[[0,2],[0,3]],E:[[3,0],[3,1]],SE:[[5,1],[5,2]],
+    S:[[6,3],[7,2]],SW:[[5,3],[6,1]],W:[[4,2],[4,3]],NW:[[1,0],[1,1]]
+  };
+  let x=32,y=32,targetX=0,targetY=0,step=0,idleTicks=0,pose='',poseTick=0;
+  let timer                 ;
+  function draw(name       ,index=0){
+    const tiles=frames[name];
+    const [col,row]=tiles[index%tiles.length];
+    cat.style.backgroundPosition=`${-32*col}px ${-32*row}px`;
+    cat.style.transform=`translate3d(${Math.round(x)-16}px,${Math.round(y)-16}px,0)`;
   }
-  function follow(now       ){
-    const dx=targetX-x,dy=targetY-y;
-    const blend=1-Math.exp(-Math.min(64,now-last)/72);
-    last=now;
-    const moving=Math.hypot(dx,dy)>0.65;
-    x=moving?x+dx*blend:targetX;y=moving?y+dy*blend:targetY;
-    if(Math.abs(dx)>2)cat.style.setProperty('--facing',dx<0?'-1':'1');
-    cat.style.transform=`translate3d(${Math.round(x)}px,${Math.round(y)}px,0)`;
-    cat.classList.toggle('trotting',moving);
-    frame=moving?requestAnimationFrame(follow):0;
+  function rest(){
+    idleTicks++;
+    if(!pose && idleTicks>10 && Math.floor(Math.random()*200)===0){
+      const choices=['sleep','scratch'];
+      if(x<32)choices.push('wallW');
+      if(y<32)choices.push('wallN');
+      if(x>innerWidth-32)choices.push('wallE');
+      if(y>innerHeight-32)choices.push('wallS');
+      pose=choices[Math.floor(Math.random()*choices.length)];
+      poseTick=0;
+    }
+    if(!pose){draw('idle');return}
+    if(pose==='sleep')draw(poseTick<8?'tired':'sleep',Math.floor(poseTick/4));
+    else draw(pose,poseTick);
+    if(++poseTick>(pose==='sleep'?193:10))pose='';
   }
-  function move(event             ){
-    if(event.pointerType!=='mouse'){hide();return}
-    targetX=event.clientX+18+32<=innerWidth?event.clientX+18:Math.max(0,event.clientX-50);
-    targetY=event.clientY+16+24<=innerHeight?event.clientY+16:Math.max(0,event.clientY-40);
-    if(cat.hidden){x=targetX;y=targetY;cat.hidden=false}
-    if(!frame){last=performance.now();frame=requestAnimationFrame(follow)}
+  function tick(){
+    step++;
+    const dx=targetX-x,dy=targetY-y,distance=Math.hypot(dx,dy);
+    if(distance<48){rest();return}
+    pose='';
+    if(idleTicks>1){idleTicks=Math.min(7,idleTicks)-1;draw('alert');return}
+    const horizontal=dx/distance,vertical=dy/distance;
+    const direction=(vertical<-.5?'N':vertical>.5?'S':'')+(horizontal<-.5?'W':horizontal>.5?'E':'');
+    x=Math.max(16,Math.min(innerWidth-16,x+10*horizontal));
+    y=Math.max(16,Math.min(innerHeight-16,y+10*vertical));
+    draw(direction,step);
+  }
+  function aim(event             ){
+    if(event.pointerType==='mouse'){targetX=event.clientX;targetY=event.clientY}
   }
   function sync(){
-    if(motion .matches){
-      document.body.append(cat);
-      document.addEventListener('pointermove',move,{passive:true});
+    window.clearInterval(timer);
+    if(motion .matches && !document.hidden){
+      document.body.append(cat);draw('idle');
+      document.addEventListener('pointermove',aim,{passive:true});
+      timer=window.setInterval(tick,100);
     }else{
-      document.removeEventListener('pointermove',move);
-      hide();cat.remove();
+      cat.remove();document.removeEventListener('pointermove',aim);
     }
   }
-  document.documentElement.addEventListener('pointerleave',hide);
-  window.addEventListener('blur',hide);
-  document.addEventListener('visibilitychange',hide);
   motion.addEventListener('change',sync);
+  document.addEventListener('visibilitychange',sync);
   sync();
 }
 installCursorCat();
