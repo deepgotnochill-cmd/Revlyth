@@ -179,6 +179,59 @@ header{background:#0d151a}.topbrand{font-size:13px;color:#becbcf;border:1px soli
  @keyframes plate-settle{0%{opacity:.45;transform:translateX(4px) rotate(1deg)}60%{transform:rotate(-.5deg)}100%{opacity:1;transform:none}}
 }
 @media(max-width:800px){.hero.launch{grid-template-columns:minmax(0,1fr)}.plateText{min-height:152px}.plateNav>div button{min-width:44px;min-height:44px}.hero.launch .heroContent{max-width:100%}}
+/* A full-width editorial opening gives way to the darker analysis workspace. */
+.shell{margin-left:0}
+#side{visibility:hidden;transform:translateX(-100%);z-index:8}
+.menuopen #side{visibility:visible;transform:none}
+.menuopen .scrim{display:block;position:fixed;inset:0;z-index:7;background:#0b101680}
+.menuopen{overflow:hidden}
+.shell header{height:74px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;background:#fcfcfa;color:#171818;border:0;padding:0 clamp(18px,3vw,50px);backdrop-filter:none}
+.shell header #toggle{grid-column:2;grid-row:1;display:grid;place-items:center;width:44px;height:44px;color:#181919}
+.menuDots{font:30px/1 Arial,sans-serif}
+.mastBrand{grid-column:1;grid-row:1;justify-self:start;color:#191919;font:800 26px/1 Arial,sans-serif;letter-spacing:-2px;padding:8px 0}
+.shell header .breadcrumb{display:none}
+.shell header .topbrand{grid-column:3;justify-self:end;color:#181919;background:transparent;border:1px solid #333;border-radius:0;padding:10px 14px}
+.shell header .topbrand kbd{color:#333;background:transparent}
+.content:has(.launch){max-width:none;padding-top:0}
+.hero.launch,.launchEvidence.plate{margin-inline:calc(-1 * clamp(20px,3.2vw,52px))}
+.hero.launch{position:relative;display:grid;place-items:center;min-height:clamp(510px,calc(100svh - 74px),820px);padding:60px 20px 100px;background:#fcfcfa;color:#151616;border:0;border-radius:0;text-align:center;overflow:hidden}
+.hero.launch .heroContent{width:min(100%,880px);max-width:none;margin:0 auto}
+.hero.launch h1{font:750 clamp(54px,7.6vw,120px)/.845 Arial,Helvetica,sans-serif;letter-spacing:-.084em;text-transform:uppercase;color:#161616;margin:0 0 26px}
+.hero.launch h1 .headlineLine{display:block;font:inherit;letter-spacing:inherit;color:inherit}
+.hero.launch .heroContent>p{max-width:51ch;margin:0 auto;color:#393939;font:550 clamp(13px,1.3vw,19px)/1.18 Arial,sans-serif;text-transform:uppercase}
+.hero.launch #analyze{max-width:530px;margin:26px auto 0}
+.hero.launch .urlfield,.hero.launch .primary{border:1px solid #272727;border-radius:0;box-shadow:none}
+.hero.launch .urlfield{background:white;color:#181919}.hero.launch .primary{background:#181919;color:#fff}
+.hero.launch .samples{justify-content:center}.hero.launch .samples button{border:0;border-radius:0;color:#333;text-decoration:underline;text-underline-offset:3px}
+.mastFoot{position:absolute;inset:auto clamp(20px,3.2vw,52px) 22px;display:flex;justify-content:space-between;align-items:center;gap:10px;color:#424242;text-transform:uppercase;font:600 12px/1.1 Arial,sans-serif}
+.mastFoot button{font:inherit;text-transform:inherit;color:inherit;padding:9px 0}
+.launchEvidence.plate{max-width:none;position:relative;display:grid;grid-template-columns:1.35fr 1fr;grid-template-rows:auto 1fr;column-gap:clamp(20px,5vw,80px);align-items:center;margin-block:0 24px;padding:clamp(24px,4vw,70px);border:0;border-radius:0;background:#171918;color:#f3f4ee;box-shadow:none;overflow:hidden}
+.plate .printArt{grid-area:1/1/3/2;aspect-ratio:1.8;height:auto;width:100%;margin:0;background-size:cover}
+.plate .plateNav{grid-area:1/2}.plateNav>span,.plate .plateText p,.plate .plateText button,.plate .plateLink{color:#d7dcd7}
+.plate .plateNav button{color:white;border-color:#888}
+.plate .plateText{grid-area:2/2;align-self:start;min-width:0}
+.plate .plateText h2{color:white;text-transform:uppercase;font:700 clamp(30px,4.2vw,70px)/.94 Arial,sans-serif;letter-spacing:-.065em;margin:24px 0 10px}
+.plate .plateText button{border-color:#545955}
+.pageh,.repoTitle h2,.panel h3{font-family:Arial,Helvetica,sans-serif;letter-spacing:-.04em}
+@media(prefers-reduced-motion:no-preference){
+ .enterView .headlineLine{animation:mast-in .55s cubic-bezier(.18,.8,.22,1) backwards}
+ .enterView .headlineLine+ .headlineLine{animation-delay:75ms}
+ @keyframes mast-in{from{opacity:0;transform:translateY(.22em) rotate(.7deg)}to{opacity:1;transform:none}}
+}
+@media(max-width:800px){
+ .content:has(.launch){padding-inline:16px}
+ .hero.launch,.launchEvidence.plate{margin-inline:-16px}
+ .launchEvidence.plate{grid-template-columns:1fr;gap:14px}
+ .plate .plateNav,.plate .printArt,.plate .plateText{grid-area:auto}
+ .plate .printArt{height:clamp(120px,30vw,200px)}
+ .plate .plateText h2{margin-top:0}
+}
+@media(max-width:540px){
+ .shell header{height:62px;padding-inline:16px}.shell header .topbrand{font-size:12px;padding:8px}
+ .shell header .topbrand kbd,.shell header .topbrand svg{display:none}
+ .hero.launch{padding-inline:16px;min-height:max(500px,calc(88svh - 62px))}
+ .hero.launch h1{font-size:clamp(43px,10.7vw,61px)}.mastFoot{font-size:10px}
+}
 </style></head><body><main id="devlens"><noscript>Enable JavaScript to analyze a repository.</noscript></main><script type="module">                                                                    
                                                            
                                                                                                                                                                                                                                                                                                                                                  
@@ -313,14 +366,14 @@ function launchEvidence(){
  ];
  const page=pages[plate];
  return `<aside class="launchEvidence plate plate${plate}" aria-label="Repository field guide" aria-roledescription="carousel" tabindex="0">
- <div class="plateNav"><span>FIELD GUIDE　/　0${plate+1}</span><div><button data-step="-1" aria-label="Previous slide">←</button><button data-step="1" aria-label="Next slide">→</button></div></div>
+ <div class="plateNav"><span>FIELD GUIDE　/　0${plate+1} OF 03</span><div><button data-step="-1" aria-label="Previous slide">←</button><button data-step="1" aria-label="Next slide">→</button></div></div>
  <div class="printArt" aria-hidden="true"></div><div class="plateText" aria-live="polite"><h2>${page.title}</h2><p>${h(report.full_name)} · ${h(report.head.slice(0,7)||'empty repository')}</p>${page.body}</div></aside>`;
 }
 function hero(){return `<section class="hero launch"><div class="heroContent">
-  <div class="eyebrow"><span class="tinyline"></span>REVLYTH　/　REPOSITORY FIELD GUIDE</div><h1>Read between<br><span>the commits.</span></h1>
-  <p>Explore the files, follow the commits, and review the code behind any public GitHub repository.</p>
+  <h1><span class="headlineLine">Read between</span><span class="headlineLine">the commits.</span></h1>
+  <p>A field guide to public code. Trace a change from its commit to the lines behind it.</p>
   <form id="analyze" aria-busy="${busy}"><label class="urlfield">${ic('github',19)}<input id="repo" type="text" aria-label="Public GitHub repository URL" placeholder="https://github.com/owner/repository" required maxlength="300" value="${h(query)}"></label><button class="primary" ${busy?'disabled':''}>${ic('scan',17)}${busy?'Analyzing…':'Analyze'}</button></form>
-  <div class="samples"><span>Try a repo</span>${['pallets/flask','deepgotnochill-cmd/cpp-practice'].map(n=>`<button data-sample="${n}" ${busy?'disabled':''}>${n}</button>`).join('')}</div></div>${launchEvidence()}</section><nav class="journeys" aria-label="Explore this report"><button data-view="activity">${ic('activity')}<b>Trace activity</b><small>See when the code changed</small></button><button data-view="folder">${ic('folder')}<b>Explore files</b><small>Map folders and inspect tooling</small></button><button data-view="insight">${ic('insight')}<b>Plan improvements</b><small>Prepare a source-based review</small></button></nav>`}
+  <div class="samples"><span>Try a repo</span>${['pallets/flask','deepgotnochill-cmd/cpp-practice'].map(n=>`<button data-sample="${n}" ${busy?'disabled':''}>${n}</button>`).join('')}</div></div><div class="mastFoot"><span>Repository intelligence</span><button data-view="person">Deep Datta Chaudhury ↗</button></div></section>${launchEvidence()}<nav class="journeys" aria-label="Explore this report"><button data-view="activity">${ic('activity')}<b>Trace activity</b><small>See when the code changed</small></button><button data-view="folder">${ic('folder')}<b>Explore files</b><small>Map folders and inspect tooling</small></button><button data-view="insight">${ic('insight')}<b>Plan improvements</b><small>Prepare a source-based review</small></button></nav>`}
 function head(){return report?`<div class="repohead"><div><div class="repoTitle"><span class="repoicon">${ic('github',21)}</span><h2>${h(report.full_name.split('/')[0])}<i> / </i><strong>${h(report.full_name.split('/')[1])}</strong></h2><span class="badge">Public</span></div><p>${h(report.description)}</p><div class="revision">${ic('branch',14)}<span>${h(report.default_branch)}</span>${report.head ? `<a href="${h(report.url)}/commit/${h(report.head)}" target="_blank" rel="noreferrer" aria-label="View analyzed commit ${h(report.head)}">${h(report.head.slice(0,7))} ${ic('link',12)}</a>` : ''}</div></div><div class="stamp"><span class="badge source">${ic('time',13)} ${featured?'Saved snapshot':'Analyzed'}</span><small>${date(report.analyzed_at)} UTC</small></div></div>`:''}
 function stats(r       ){return `<div class="stats">${[['star','Stars',r.stars,'gold'],['branch','Forks',r.forks,'purple'],['issue','Open items',r.open_items,'green'],['eye','Watchers',r.watchers,'blue']].map(([key,label,val,color])=>`<article class="stat"><div><span class="metricicon ${color}">${ic(String(key),17)}</span><span>${label}</span></div><b title="${Number(val).toLocaleString()}">${compact(Number(val))}</b></article>`).join('')}</div>`}
 function activity(r       ){
@@ -454,7 +507,7 @@ function render(){
  lastRenderedView = view;
  const r=report,title=nav.find(n=>n[0]===view) [1];
  const body=view==='person'?developer():!r?'':view==='overview'?`${head()}${stats(r)}<div class="charts">${activity(r)}${languages(r)}</div><div class="lower">${commitList(r,4)}${evidence(r)}</div>`:`${head()}${view==='activity'?activity(r)+commitList(r,100):view==='folder'?projectMap(r)+toolPanel(r)+explorer(r):view==='book'?docs(r):view==='spark'?ai(r):recommendations(r)}`;
- root.innerHTML=`${sidebar()}<button class="scrim" aria-label="Close navigation" data-dismiss></button><div class="shell"><header><button id="toggle" aria-controls="side" aria-expanded="${document.body.classList.contains('menuopen')}" aria-label="Toggle navigation">${ic('menu')}</button><span class="breadcrumb">Workspace <i>/</i> <b>${h(title)}</b></span><button class="topbrand" data-search>${ic('scan',15)} Analyze repository <kbd>/</kbd></button></header><div class="content ${entering?'enterView':''}">${view==='overview'?hero():view==='person'?'':`<div class="eyebrow">REPOSITORY WORKSPACE</div><h1 class="pageh">${h(title)}</h1>`}${error?`<div class="notice" role="alert">${h(error)}</div>`:''}${body||(!error?'<div class="notice" role="status">Loading repository evidence…</div>':'')}${r&&view!=='person'?`<details class="scope"><summary>Analysis scope & sources</summary><p>${r.commits.length} sampled commits · ${r.files.length} indexed paths · ${r.truncated?'partial tree':'complete returned tree'}. Open items include issues and pull requests.</p>${(r.notes||[]).map(n=>`<p>${h(n)}</p>`).join('')}<a href="${h(r.url)}" target="_blank" rel="noreferrer">View repository on GitHub</a></details>`:''}<footer>Revlyth <span>Made by <button data-view="person">Deep Datta Chaudhury</button></span></footer></div></div>`;
+ root.innerHTML=`${sidebar()}<button class="scrim" aria-label="Close navigation" data-dismiss></button><div class="shell"><header><button id="toggle" aria-controls="side" aria-expanded="${document.body.classList.contains('menuopen')}" aria-label="Toggle navigation"><span class="menuDots" aria-hidden="true">⠿</span></button><button class="mastBrand" data-view="overview" aria-label="Revlyth overview">Revlyth</button><span class="breadcrumb">${h(title)}</span><button class="topbrand" data-search>${ic('scan',15)} Analyze repository <kbd>/</kbd></button></header><div class="content ${entering?'enterView':''}">${view==='overview'?hero():view==='person'?'':`<div class="eyebrow">REPOSITORY WORKSPACE</div><h1 class="pageh">${h(title)}</h1>`}${error?`<div class="notice" role="alert">${h(error)}</div>`:''}${body||(!error?'<div class="notice" role="status">Loading repository evidence…</div>':'')}${r&&view!=='person'?`<details class="scope"><summary>Analysis scope & sources</summary><p>${r.commits.length} sampled commits · ${r.files.length} indexed paths · ${r.truncated?'partial tree':'complete returned tree'}. Open items include issues and pull requests.</p>${(r.notes||[]).map(n=>`<p>${h(n)}</p>`).join('')}<a href="${h(r.url)}" target="_blank" rel="noreferrer">View repository on GitHub</a></details>`:''}<footer>Revlyth <span>Made by <button data-view="person">Deep Datta Chaudhury</button></span></footer></div></div>`;
 }
 function closeMenu(){
  document.body.classList.remove('menuopen');
