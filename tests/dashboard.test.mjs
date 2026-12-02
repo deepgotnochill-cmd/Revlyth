@@ -102,3 +102,30 @@ test('pasting a repository opens its overview above the fold after analysis',asy
   assert.doesNotMatch(app.root.innerHTML,/class="hero launch"|aria-roledescription="carousel"/);
   assert.equal(app.getFocus(),'h1');
 });
+test('cat follows calmly in eight directions, rests at a gap and yields at a corner',async()=>{
+  const source=await readFile('public/dashboard.js','utf8');
+  const cat={style:{},setAttribute(){}};
+  const listeners={};
+  let tick;
+  vm.runInNewContext(source.slice(source.indexOf('function installCursorCat()')),{
+    innerWidth:1000,innerHeight:800,
+    window:{matchMedia:()=>({matches:true,addEventListener(){}}),clearInterval(){},setInterval(fn){tick=fn}},
+    document:{createElement:()=>cat,body:{append(){}},addEventListener:(name,fn)=>listeners[name]=fn}
+  });
+  const move=(x,y)=>listeners.pointermove({pointerType:'mouse',clientX:x,clientY:y});
+  const position=()=>cat.style.transform.match(/-?\d+(?=px)/g).map(v=>Number(v)+16);
+  function settle(x,y){
+    move(x,y);
+    for(let i=0;i<200;i++){
+      const [a,b]=position();tick();
+      const [c,d]=position();
+      assert.ok(Math.hypot(c-a,d-b)<9.5);
+    }
+    const [a,b]=position();
+    assert.ok(Math.abs(Math.hypot(x-a,y-b)-112)<2);
+    move(x+4,y+3);tick();assert.deepEqual(position(),[a,b]);
+  }
+  for(const [x,y] of [[800,400],[200,400],[200,100],[200,700],[800,100],[200,700],[100,100],[850,700]])settle(x,y);
+  const [a,b]=position();settle(a,b);
+  settle(0,0);
+});
