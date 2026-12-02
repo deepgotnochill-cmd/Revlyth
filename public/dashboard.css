@@ -264,3 +264,52 @@ header{background:#141414}.topbrand{font-size:13px;color:#c9c9c9;border:1px soli
 
 .cursorCat{position:fixed;left:0;top:0;width:32px;height:32px;z-index:20;pointer-events:none;user-select:none;image-rendering:pixelated;background:transparent url('./oneko.gif') -96px -96px no-repeat}
 @media print{.cursorCat{display:none}}
+
+/* Glass surfaces for the repository overview and the developer profile. */
+.shell:has(.glassReport),.shell:has(.developer){
+  min-height:100svh;
+  background:
+    radial-gradient(ellipse at 6% 50%,#173853 0,transparent 46%),
+    radial-gradient(ellipse at 96% 70%,#35284d 0,transparent 50%),#0c1424;
+}
+.glassReport,.developer.panel{
+  --glass-edge:#bdcaff42;
+  --glass-shadow:inset 0 1px 0 #ffffff22,0 12px 30px #050a181f;
+}
+.glassReport .stat,.glassReport .panel,.developer.panel{
+  border:1px solid var(--glass-edge);box-shadow:var(--glass-shadow);
+  background:linear-gradient(135deg,#98cafa1e,#736a9e12 60%),#111c32ce;
+  color:#f6f8ff;
+}
+@supports(backdrop-filter:blur(10px)){
+  .glassReport .stat,.glassReport .panel,.developer.panel{backdrop-filter:blur(12px)}
+}
+.glassReport .stat{
+  --tint:255,191,133;
+  background:linear-gradient(118deg,rgba(var(--tint),.21),rgba(var(--tint),.035) 78%),#111b30d9;
+  border-color:rgba(var(--tint),.38);
+}
+.glassReport .stat:nth-child(2){--tint:185,155,255}
+.glassReport .stat:nth-child(3){--tint:113,228,208}
+.glassReport .stat:nth-child(4){--tint:115,190,255}
+.glassReport .stat .metricicon{color:rgb(var(--tint));background:rgba(var(--tint),.12);border-color:rgba(var(--tint),.36)}
+.glassReport .stat>div,.glassReport .panel p,.developer.panel p{color:#d0dbed}
+.glassReport .activityTrace{stroke:#83e4ff}
+.glassReport .chart stop{stop-color:#67c8ff}
+.glassReport .legend i{background:#83e4ff}
+.glassReport .donut>div{background:#18233b}
+.glassReport .hash,.glassReport .period button[aria-pressed=true]{background:#334668;color:#dcf4ff}
+.glassReport .signal .found{color:#98ebca}
+.developer.panel{
+  background:radial-gradient(ellipse at 90% 2%,#8260bc55,transparent 54%),
+    radial-gradient(ellipse at 0% 85%,#27aeae37,transparent 52%),
+    linear-gradient(115deg,#243852e6,#1b2039eb);
+  border-radius:18px;
+}
+.developer.panel>img{border:1px solid #c5edff65;box-shadow:0 8px 28px #070c1e55;filter:none}
+.developer.panel .eyebrow{color:#a8e8ff}
+.developer.panel .devskills span{color:#dce8ff;background:#c4deff12;border-color:#bedaff40}
+.developer.panel .primary{background:#ccedff;color:#13243a;border-color:#e4f6ff}
+@media(prefers-reduced-transparency:reduce){
+  .glassReport .stat,.glassReport .panel,.developer.panel{backdrop-filter:none;background-color:#172339}
+}
