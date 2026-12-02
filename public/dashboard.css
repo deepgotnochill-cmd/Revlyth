@@ -167,8 +167,8 @@ header{background:#141414}.topbrand{font-size:13px;color:#c9c9c9;border:1px soli
 .plateNav,.plateNav>div{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .plateNav>span{color:#474747;font:11px/1.2 ui-monospace,monospace;letter-spacing:1px}
 .launchEvidence .plateNav button{display:grid;place-items:center;width:36px;height:32px;min-height:32px;border:1px solid #b0b0b0;border-radius:2px;margin:0;padding:0;color:#333333}
-.printArt{height:clamp(104px,10vw,155px);background:center/cover no-repeat url('./field-0.webp');margin:10px 0 14px}
-.plate1 .printArt{background-image:url('./field-1.webp')}.plate2 .printArt{background-image:url('./field-2.webp')}
+.printArt{height:clamp(104px,10vw,155px);background:center/cover no-repeat url('./pixel-cat.jpg');margin:10px 0 14px}
+.plate1 .printArt{background-image:url('./cat-silhouette.jpg')}.plate2 .printArt{background-image:url('./pixel-branch.svg')}
 .plateText{min-height:168px}.plate .plateText h2{font-weight:500;font-size:clamp(22px,2.2vw,34px);letter-spacing:-.045em}
 .plate .plateText p,.plate .plateText button,.plateLink{color:#3e3e3e}
 .plate .plateText button{border-color:#bfbfbf;padding:6px 0;min-height:30px;margin:0}
@@ -257,3 +257,7 @@ header{background:#141414}.topbrand{font-size:13px;color:#c9c9c9;border:1px soli
  @keyframes revlyth-drop{0%{transform:translateY(-60vh) rotate(-8deg)}74%{transform:translateY(6px) rotate(1.4deg)}100%{transform:none}}
  @keyframes opening-type{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 }
+
+.plate .printArt{background-color:#000;background-size:auto 89%;background-repeat:no-repeat;background-position:center}
+.plate1 .printArt{background-size:auto 70%}
+.plate2 .printArt{background-size:auto 82%}

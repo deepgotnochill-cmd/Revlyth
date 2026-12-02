@@ -1,4 +1,4 @@
-import {safe as h,loadRepo,request,signals,buckets,reviewable,readIndexedFile,declaredChecks} from './model.js';
+import {safe as h,slug,loadRepo,request,signals,buckets,reviewable,readIndexedFile,declaredChecks} from './model.js';
                                        
 
 const root=document.querySelector             ('#devlens') ;
@@ -38,11 +38,7 @@ if(!location.hash){
  root.insertAdjacentHTML('beforebegin',`<section class="opening" aria-label="Welcome to Revlyth"><div class="openingBrand">${brand()}</div><a class="enterSite" href="#devlens">Scroll to explore <span aria-hidden="true">↓</span></a></section>`);
  opening=root.previousElementSibling;
 }
-const photographs=[
- ['Bootprint, Sea of Tranquility','as11-40-5878'],
- ['Apollo 11 launch, Kennedy Space Center','S69-39526'],
- ['Earthrise, lunar orbit','as08-14-2383']
-];
+let showSearch=false;
 let plate=0;
 function launchEvidence(){
  if(!report)return '';
@@ -57,7 +53,7 @@ function launchEvidence(){
  const page=pages[plate];
  return `<aside class="launchEvidence plate plate${plate}" aria-label="Repository field guide" aria-roledescription="carousel" tabindex="0">
  <div class="plateNav"><span>FIELD GUIDE　/　0${plate+1} OF 03</span><div><button data-step="-1" aria-label="Previous slide">←</button><button data-step="1" aria-label="Next slide">→</button></div></div>
- <div class="printArt" role="group" aria-label="${photographs[plate][0]}"><a class="photoCredit" href="https://images.nasa.gov/details/${photographs[plate][1]}" target="_blank" rel="noreferrer" aria-label="NASA archive: ${photographs[plate][0]}">NASA / ${photographs[plate][1].toUpperCase()} ↗</a></div><div class="plateText" aria-live="polite"><h2>${page.title}</h2><p>${h(report.full_name)} · ${h(report.head.slice(0,7)||'empty repository')}</p>${page.body}</div></aside>`;
+ <div class="printArt" aria-hidden="true"></div><div class="plateText" aria-live="polite"><h2>${page.title}</h2><p>${h(report.full_name)} · ${h(report.head.slice(0,7)||'empty repository')}</p>${page.body}</div></aside>`;
 }
 function hero(){return `<section class="hero launch"><div class="heroContent">
   <h1><span class="headlineLine">Read between</span><span class="headlineLine">the commits.</span></h1>
@@ -197,7 +193,7 @@ function render(){
  lastRenderedView = view;
  const r=report,title=nav.find(n=>n[0]===view) [1];
  const body=view==='person'?developer():!r?'':view==='overview'?`${head()}${stats(r)}<div class="charts">${activity(r)}${languages(r)}</div><div class="lower">${commitList(r,4)}${evidence(r)}</div>`:`${head()}${view==='activity'?activity(r)+commitList(r,100):view==='folder'?projectMap(r)+toolPanel(r)+explorer(r):view==='book'?docs(r):view==='spark'?ai(r):recommendations(r)}`;
- root.innerHTML=`${sidebar()}<button class="scrim" aria-label="Close navigation" data-dismiss></button><div class="shell"><header><button id="toggle" aria-controls="side" aria-expanded="${document.body.classList.contains('menuopen')}" aria-label="Toggle navigation"><span class="menuDots" aria-hidden="true">⠿</span></button><button class="mastBrand" data-view="overview" aria-label="Revlyth overview">Revlyth</button><span class="breadcrumb">${h(title)}</span><button class="topbrand" data-search>${ic('scan',15)} Analyze repository <kbd>/</kbd></button></header><div class="content ${entering?'enterView':''}">${view==='overview'?hero():view==='person'?'':`<div class="eyebrow">REPOSITORY WORKSPACE</div><h1 class="pageh">${h(title)}</h1>`}${error?`<div class="notice" role="alert">${h(error)}</div>`:''}${body||(!error?'<div class="notice" role="status">Loading repository evidence…</div>':'')}${r&&view!=='person'?`<details class="scope"><summary>Analysis scope & sources</summary><p>${r.commits.length} sampled commits · ${r.files.length} indexed paths · ${r.truncated?'partial tree':'complete returned tree'}. Open items include issues and pull requests.</p>${(r.notes||[]).map(n=>`<p>${h(n)}</p>`).join('')}<a href="${h(r.url)}" target="_blank" rel="noreferrer">View repository on GitHub</a></details>`:''}<footer>Revlyth <span>Made by <button data-view="person">Deep Datta Chaudhury</button></span></footer></div></div>`;
+ root.innerHTML=`${sidebar()}<button class="scrim" aria-label="Close navigation" data-dismiss></button><div class="shell"><header><button id="toggle" aria-controls="side" aria-expanded="${document.body.classList.contains('menuopen')}" aria-label="Toggle navigation"><span class="menuDots" aria-hidden="true">⠿</span></button><button class="mastBrand" data-view="overview" aria-label="Revlyth overview">Revlyth</button><span class="breadcrumb">${h(title)}</span><button class="topbrand" data-search>${ic('scan',15)} Analyze repository <kbd>/</kbd></button></header><div class="content ${entering?'enterView':''}">${view==='overview'&&(featured||showSearch)?hero():view==='person'?'':`<div class="eyebrow">REPOSITORY WORKSPACE</div><h1 class="pageh">${h(title)}</h1>`}${error?`<div class="notice" role="alert">${h(error)}</div>`:''}${body||(!error?'<div class="notice" role="status">Loading repository evidence…</div>':'')}${r&&view!=='person'?`<details class="scope"><summary>Analysis scope & sources</summary><p>${r.commits.length} sampled commits · ${r.files.length} indexed paths · ${r.truncated?'partial tree':'complete returned tree'}. Open items include issues and pull requests.</p>${(r.notes||[]).map(n=>`<p>${h(n)}</p>`).join('')}<a href="${h(r.url)}" target="_blank" rel="noreferrer">View repository on GitHub</a></details>`:''}<footer>Revlyth <span>Made by <button data-view="person">Deep Datta Chaudhury</button></span></footer></div></div>`;
 }
 function closeMenu(){
  document.body.classList.remove('menuopen');
@@ -218,7 +214,8 @@ function navigate(next       ){
  window.scrollTo(0,0);
 }
 function focusSearch(){
- if(view!=='overview')navigate('overview');
+ showSearch=true;
+ if(view!=='overview')navigate('overview');else render();
  document.body.classList.remove('menuopen');
  root.querySelector                  ('#repo')?.focus();
 }
@@ -303,6 +300,16 @@ root.addEventListener('click',async e=>{const t=(e.target           ).closest   
 root.addEventListener('input',e=>{const t=e.target                    ;if(t.id==='repo')query=t.value;if(t.id==='question')question=t.value;if(t.id==='filter'){fileSearch=t.value;if(report){const template=document.createElement('template');template.innerHTML=explorer(report);const rows=template.content.querySelector('#files');if(rows)root.querySelector('#files')?.replaceChildren(...Array.from(rows.childNodes))}}});
 root.addEventListener('change',e=>{const t=e.target                     ;if(t.id==='days'){days=Number(t.value);render()}if(t.id==='source'){selectSource(t.value);render();root.querySelector             ('#source')?.focus()}});
 let sequence=0;
+root.addEventListener('paste',event=>{
+ const input=event.target                    ;
+ if(input.id!=='repo' || busy)return;
+ const url=event.clipboardData?.getData('text/plain').trim();
+ if(!url)return;
+ try{slug(url)}catch{return}
+ event.preventDefault();
+ input.value=query=url;
+ input.form?.requestSubmit();
+});
 root.addEventListener('submit',async e=>{
  e.preventDefault();const id=(e.target                   ).id;
  if(id==='findLine' && lines){
@@ -314,7 +321,19 @@ root.addEventListener('submit',async e=>{
    noMatch=index<0;if(!noMatch)line=index+1;findText=term;render();
    root.querySelector             ('#findLine button')?.focus();return;
  }
- if(id==='analyze' &&!busy){const seq=++sequence;busy=true;error='';render();try{const next=await loadRepo(query.trim(),api);if(seq===sequence){report=next;featured=false;dir='';fileSearch='';selectSource('')}}catch(err){error=(err         ).message+(report?' The previous report is still displayed.':'')}finally{busy=false;render()}}
+ if(id==='analyze' && !busy){
+   const seq=++sequence;
+   busy=true;error='';render();
+   try{
+     const next=await loadRepo(query.trim(),api);
+     if(seq!==sequence)return;
+     report=next;featured=false;showSearch=false;dir='';fileSearch='';selectSource('');
+     busy=false;navigate('overview');
+   }catch(err){
+     busy=false;error=(err         ).message+(report?' The previous report is still displayed.':'');render();
+     if(view==='overview')root.querySelector             ('.notice[role="alert"]')?.scrollIntoView({block:'center'});
+   }
+ }
  if(id==='explain'&&report&&explainApi&&!aiBusy){const token=++aiToken;aiBusy=true;answer='';render();try{const v=await request(explainApi+'/explain',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:report.url,revision:report.head,path:selected,question})});if(token===aiToken)answer=`<article class="rec"><h3>Explanation</h3><p class="answer">${h(v.answer)}</p>${v.sources.map((s                                                     )=>`<details class="citation"><summary>${h(s.path)} · lines ${s.start}–${s.end}</summary><pre>${h(s.excerpt)}</pre><a href="${srcLink(report ,s.path)}#L${Number(s.start)}-L${Number(s.end)}" target="_blank" rel="noreferrer">View cited lines on GitHub ${ic('link',13)}</a></details>`).join('')}</article>`}catch(err){if(token===aiToken)answer=`<p role="alert" class="notice">${h((err         ).message)}</p>`}finally{if(token===aiToken)aiBusy=false;render()}}
 });
 readLocation();

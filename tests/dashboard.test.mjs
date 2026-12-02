@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 
 // Exercise the distributable without network access or a server.
-async function openDashboard(hash = '') {
+async function openDashboard(hash = '', fetch) {
   const html = await readFile('Revlyth.html', 'utf8');
   const script = html.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
   const events = {};
@@ -14,7 +14,7 @@ async function openDashboard(hash = '') {
   const classes = new Set();
   let focus = '';
   const root = {
-    dataset: {},
+    dataset: fetch ? {api:'/api'} : {},
     insertAdjacentHTML(position,html){this.opening=html},
     addEventListener: (name, callback) => { events[name] = callback; },
     querySelector: selector => ({
@@ -22,7 +22,7 @@ async function openDashboard(hash = '') {
       focus() { focus = selector; },
     }),
   };
-  const context = {
+  const context = {fetch, AbortSignal,
     location,
     document: {
       querySelector: () => root,
@@ -37,7 +37,7 @@ async function openDashboard(hash = '') {
   vm.runInNewContext(script, context);
   await new Promise(resolve => setImmediate(resolve));
   return {
-    root, location, windowEvents, documentEvents, getFocus: () => focus,
+    events, root, location, windowEvents, documentEvents, getFocus: () => focus,
     click(dataset) {
       events.click({target:{closest:()=>({dataset,hasAttribute:()=>false})}});
     },
@@ -86,4 +86,19 @@ test('a suggested source opens the desk at the exact file without submitting an 
 test('logo opening appears on arrival and direct report links bypass it',async()=>{
   assert.match((await openDashboard()).root.opening,/Scroll to explore/);
   assert.equal((await openDashboard('#folder')).root.opening,undefined);
+});
+
+test('pasting a repository opens its overview above the fold after analysis',async()=>{
+  const result=JSON.parse(await readFile('public/featured.json','utf8'));
+  result.description='Description of the pasted repository';
+  const app=await openDashboard('',async()=>Response.json(result));
+  let pending;
+  const form={id:'analyze',requestSubmit(){pending=app.events.submit({preventDefault(){},target:form})}};
+  const input={id:'repo',value:'',form};
+  app.events.paste({target:input,clipboardData:{getData:()=>result.url},preventDefault(){}});
+  await pending;
+  assert.equal(app.location.hash,'overview');
+  assert.match(app.root.innerHTML,/Description of the pasted repository/);
+  assert.doesNotMatch(app.root.innerHTML,/class="hero launch"|aria-roledescription="carousel"/);
+  assert.equal(app.getFocus(),'h1');
 });
