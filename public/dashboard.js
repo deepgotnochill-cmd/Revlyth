@@ -32,6 +32,17 @@ const colors=['#f5f5f5','#b7b7b7','#858585','#575757'];
 let report            =null,view='overview',featured=true,busy=false,error='',days=14,dir='',answer='',question='',selected='',aiBusy=false,aiToken=0,query='',fileSearch='';
 function brand(){return `<span class="brandmark"><svg width="36" height="36" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" rx="9" fill="#242424"/><path fill="#dadada" fill-rule="evenodd" d="M9 32V8h13a8 8 0 0 1 3 15l8 9h-8l-9-11v11zm7-18v5h6a2.5 2.5 0 0 0 0-5z"/><path d="m24 26 8-6" stroke="#dadada" stroke-width="4"/></svg></span><span>Revlyth</span>`}
 function sidebar(){return `<aside id="side"><div class="brand">${brand()}</div><div class="sidebody">${nav.map(([id,label],i)=>`${i===0?'<p class="navgroup">WORKSPACE</p>':i===4?'<p class="navgroup">INTELLIGENCE</p>':i===6?'<p class="navgroup">ABOUT</p>':''}<button data-view="${id}" class="nav ${view===id?'active':''}" ${view===id?'aria-current="page"':''}>${ic(id)}${label}</button>`).join('')}</div><button class="signature" data-view="person"><img src="./deep.jpg" alt=""><span><b>Deep Datta Chaudhury</b><small>Platform developer</small></span></button></aside>`}
+// Keep the opening outside the report so fetching data cannot replay the drop.
+let opening             =null;
+if(!location.hash){
+ root.insertAdjacentHTML('beforebegin',`<section class="opening" aria-label="Welcome to Revlyth"><div class="openingBrand">${brand()}</div><a class="enterSite" href="#devlens">Scroll to explore <span aria-hidden="true">↓</span></a></section>`);
+ opening=root.previousElementSibling;
+}
+const photographs=[
+ ['Bootprint, Sea of Tranquility','as11-40-5878'],
+ ['Apollo 11 launch, Kennedy Space Center','S69-39526'],
+ ['Earthrise, lunar orbit','as08-14-2383']
+];
 let plate=0;
 function launchEvidence(){
  if(!report)return '';
@@ -46,7 +57,7 @@ function launchEvidence(){
  const page=pages[plate];
  return `<aside class="launchEvidence plate plate${plate}" aria-label="Repository field guide" aria-roledescription="carousel" tabindex="0">
  <div class="plateNav"><span>FIELD GUIDE　/　0${plate+1} OF 03</span><div><button data-step="-1" aria-label="Previous slide">←</button><button data-step="1" aria-label="Next slide">→</button></div></div>
- <div class="printArt" aria-hidden="true"></div><div class="plateText" aria-live="polite"><h2>${page.title}</h2><p>${h(report.full_name)} · ${h(report.head.slice(0,7)||'empty repository')}</p>${page.body}</div></aside>`;
+ <div class="printArt" role="group" aria-label="${photographs[plate][0]}"><a class="photoCredit" href="https://images.nasa.gov/details/${photographs[plate][1]}" target="_blank" rel="noreferrer" aria-label="NASA archive: ${photographs[plate][0]}">NASA / ${photographs[plate][1].toUpperCase()} ↗</a></div><div class="plateText" aria-live="polite"><h2>${page.title}</h2><p>${h(report.full_name)} · ${h(report.head.slice(0,7)||'empty repository')}</p>${page.body}</div></aside>`;
 }
 function hero(){return `<section class="hero launch"><div class="heroContent">
   <h1><span class="headlineLine">Read between</span><span class="headlineLine">the commits.</span></h1>
@@ -196,6 +207,7 @@ function closeMenu(){
 }
 function navigate(next       ){
  if(!nav.some(([id])=>id===next))return;
+ opening?.remove();opening=null;
  view=next;
  document.body.classList.remove('menuopen');
  if(location.hash!=='#'+next)location.hash=next;
@@ -213,7 +225,7 @@ function focusSearch(){
 function readLocation(){
  const hash=location.hash.slice(1);
  const next=nav.some(([id])=>id===hash)?hash:'overview';
- if(view!==next){view=next;document.body.classList.remove('menuopen');render()}
+ if(view!==next){opening?.remove();opening=null;view=next;document.body.classList.remove('menuopen');render()}
 }
 window.addEventListener('hashchange',readLocation);
 document.addEventListener('keydown',event=>{

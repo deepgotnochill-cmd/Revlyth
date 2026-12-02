@@ -15,6 +15,7 @@ async function openDashboard(hash = '') {
   let focus = '';
   const root = {
     dataset: {},
+    insertAdjacentHTML(position,html){this.opening=html},
     addEventListener: (name, callback) => { events[name] = callback; },
     querySelector: selector => ({
       setAttribute() {},
@@ -80,4 +81,9 @@ test('a suggested source opens the desk at the exact file without submitting an 
   assert.ok(app.root.innerHTML.includes('<option selected>'+path+'</option>'));
   assert.match(app.root.innerHTML,/Read pinned source/);
   assert.match(app.root.innerHTML,/Explain code/);
+});
+
+test('logo opening appears on arrival and direct report links bypass it',async()=>{
+  assert.match((await openDashboard()).root.opening,/Scroll to explore/);
+  assert.equal((await openDashboard('#folder')).root.opening,undefined);
 });
