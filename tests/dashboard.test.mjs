@@ -102,7 +102,7 @@ test('pasting a repository opens its overview above the fold after analysis',asy
   assert.doesNotMatch(app.root.innerHTML,/class="hero launch"|aria-roledescription="carousel"/);
   assert.equal(app.getFocus(),'h1');
 });
-test('cat follows calmly in eight directions, rests at a gap and yields at a corner',async()=>{
+test('cat takes steady steps, pauses on wake and sits within the reference stopping radius',async()=>{
   const source=await readFile('public/dashboard.js','utf8');
   const cat={style:{},setAttribute(){}};
   const listeners={};
@@ -119,13 +119,16 @@ test('cat follows calmly in eight directions, rests at a gap and yields at a cor
     for(let i=0;i<200;i++){
       const [a,b]=position();tick();
       const [c,d]=position();
-      assert.ok(Math.hypot(c-a,d-b)<9.5);
+      assert.ok(Math.hypot(c-a,d-b)<11.5);
     }
     const [a,b]=position();
-    assert.ok(Math.abs(Math.hypot(x-a,y-b)-112)<2);
-    move(x+4,y+3);tick();assert.deepEqual(position(),[a,b]);
+    const gap=Math.hypot(x-a,y-b);
+    assert.ok(gap>=37 && gap<=49);
+    move(x,y);tick();assert.deepEqual(position(),[a,b]);
   }
   for(const [x,y] of [[800,400],[200,400],[200,100],[200,700],[800,100],[200,700],[100,100],[850,700]])settle(x,y);
-  const [a,b]=position();settle(a,b);
+  const [a,b]=position();move(a,b);tick();assert.deepEqual(position(),[a,b]);
+  move(0,0);tick();assert.deepEqual(position(),[a,b]);
+  assert.equal(cat.style.backgroundPosition,'-224px -96px');
   settle(0,0);
 });

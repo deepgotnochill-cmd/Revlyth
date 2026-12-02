@@ -380,44 +380,20 @@ function installCursorCat(){
     else draw(pose,poseTick);
     if(++poseTick>(pose==='sleep'?193:10))pose='';
   }
-  let walking=false;
-  let yielding=false;
-  let hasPointer=false;
   function tick(){
-    x=Math.max(16,Math.min(innerWidth-16,x));
-    y=Math.max(16,Math.min(innerHeight-16,y));
-    if(!hasPointer){rest();return}
-    const gap=Math.min(128,Math.max(80,Math.min(innerWidth,innerHeight)*0.14));
+    step++;
     const dx=targetX-x,dy=targetY-y,distance=Math.hypot(dx,dy);
-    // A separate wake threshold lets the user aim and select text beside a sitting cat.
-    if(distance>gap+40){walking=true;yielding=false}
-    if(distance<gap*0.55){yielding=true;walking=false}
-    if(walking && distance<=gap+1)walking=false;
-    if(yielding && distance>=gap-1)yielding=false;
-    if(!walking && !yielding){rest();return}
-
-    let vx=dx/Math.max(distance,1),vy=dy/Math.max(distance,1);
-    if(yielding){
-      vx=-vx;vy=-vy;
-      // At a corner, give way toward open space instead of walking into the edge.
-      const endX=targetX+gap*vx,endY=targetY+gap*vy;
-      if(distance<1 || endX<16 || endX>innerWidth-16 || endY<16 || endY>innerHeight-16){
-        const cx=innerWidth/2-targetX,cy=innerHeight/2-targetY;
-        const length=Math.hypot(cx,cy)||1;
-        const tx=targetX+gap*cx/length,ty=targetY+gap*cy/length;
-        const remaining=Math.hypot(tx-x,ty-y)||1;
-        vx=(tx-x)/remaining;vy=(ty-y)/remaining;
-      }
-    }
-    pose='';idleTicks=0;step++;
-    const stride=Math.min(8,Math.abs(distance-gap));
-    x=Math.max(16,Math.min(innerWidth-16,x+stride*vx));
-    y=Math.max(16,Math.min(innerHeight-16,y+stride*vy));
-    const direction=(vy<-.5?'N':vy>.5?'S':'')+(vx<-.5?'W':vx>.5?'E':'');
-    draw(direction||'idle',step);
+    if(distance<48){rest();return}
+    pose='';
+    if(idleTicks>1){idleTicks=Math.min(7,idleTicks)-1;draw('alert');return}
+    const horizontal=dx/distance,vertical=dy/distance;
+    const direction=(vertical<-.5?'N':vertical>.5?'S':'')+(horizontal<-.5?'W':horizontal>.5?'E':'');
+    x=Math.max(16,Math.min(innerWidth-16,x+10*horizontal));
+    y=Math.max(16,Math.min(innerHeight-16,y+10*vertical));
+    draw(direction,step);
   }
   function aim(event             ){
-    if(event.pointerType==='mouse'){targetX=event.clientX;targetY=event.clientY;hasPointer=true}
+    if(event.pointerType==='mouse'){targetX=event.clientX;targetY=event.clientY}
   }
   function sync(){
     window.clearInterval(timer);
