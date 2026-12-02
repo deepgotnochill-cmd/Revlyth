@@ -29,7 +29,7 @@ async def lifespan(app):
         await pool.close()
 
 
-app = FastAPI(title="DevLens AI", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="Revlyth", version="1.0.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=os.getenv("CORS_ORIGINS","http://localhost:3000").split(","),
                    allow_methods=["GET","POST"], allow_headers=["Content-Type"])
 cache = OrderedDict()

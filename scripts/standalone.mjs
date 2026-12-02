@@ -9,7 +9,14 @@ const js=model.replace(/^export /gm,'')+'\nconst h=safe;\n'+dashboard
   .replace(/^import[^;]+;/m,'')
   .replace("request('./featured.json')","Promise.resolve("+snapshot+")")
   .replaceAll('./deep.jpg','data:image/jpeg;base64,'+portrait.toString('base64'));
-const html=page.replace(/<link rel="stylesheet" href="\.\/dashboard\.css(?:\?v=[a-f0-9]+)?">/,()=>'<style>'+css+'</style>')
+let embeddedCss=css;
+for(const i of [0,1,2]){
+  const path='plate-'+i+'.png';
+  const art=await readFile('public/'+path);
+  embeddedCss=embeddedCss.replaceAll('./'+path,'data:image/png;base64,'+art.toString('base64'));
+}
+const icon=await readFile('public/revlyth.svg');
+const html=page.replace('./revlyth.svg','data:image/svg+xml;base64,'+icon.toString('base64')).replace(/<link rel="stylesheet" href="\.\/dashboard\.css(?:\?v=[a-f0-9]+)?">/,()=>'<style>'+embeddedCss+'</style>')
   .replace(/<script type="module" src="\.\/dashboard\.js(?:\?v=[a-f0-9]+)?"><\/script>/,()=>'<script type="module">'+js.replace(/<\/script/gi,'<\\/script')+'</script>');
-await writeFile('DevLens-AI.html',html);
+await writeFile('Revlyth.html',html);
 

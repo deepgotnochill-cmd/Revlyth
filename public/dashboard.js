@@ -30,17 +30,26 @@ const compact=(n       )=>Intl.NumberFormat('en',{notation:'compact',maximumFrac
 const date=(s       )=>new Date(s).toLocaleDateString('en',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
 const colors=['#6ae3c8','#99aaf2','#e6b673','#8293a1','#e48faa','#8997d9','#c1c6d4'];
 let report            =null,view='overview',featured=true,busy=false,error='',days=14,dir='',answer='',question='',selected='',aiBusy=false,aiToken=0,query='',fileSearch='';
-function brand(){return `<span class="brandmark"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path fill="#64e5cb" fill-rule="evenodd" d="M16 1 30 9v14l-14 8L2 23V9zm0 6-8 5v8l8 5 8-5v-8z"/><path fill="#64e5cb" d="m16 11 5 3v5l-5 3-5-3v-5z"/></svg></span><span>DevLens <em>AI</em></span>`}
+function brand(){return `<span class="brandmark"><svg width="36" height="36" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" rx="9" fill="#152923"/><path fill="#a8ebc7" fill-rule="evenodd" d="M9 32V8h13a8 8 0 0 1 3 15l8 9h-8l-9-11v11zm7-18v5h6a2.5 2.5 0 0 0 0-5z"/><path d="m24 26 8-6" stroke="#a8ebc7" stroke-width="4"/></svg></span><span>Revlyth</span>`}
 function sidebar(){return `<aside id="side"><div class="brand">${brand()}</div><div class="sidebody">${nav.map(([id,label],i)=>`${i===0?'<p class="navgroup">WORKSPACE</p>':i===4?'<p class="navgroup">INTELLIGENCE</p>':i===6?'<p class="navgroup">ABOUT</p>':''}<button data-view="${id}" class="nav ${view===id?'active':''}" ${view===id?'aria-current="page"':''}>${ic(id)}${label}</button>`).join('')}</div><button class="signature" data-view="person"><img src="./deep.jpg" alt=""><span><b>Deep Datta Chaudhury</b><small>Platform developer</small></span></button></aside>`}
+let plate=0;
 function launchEvidence(){
  if(!report)return '';
  const files=report.files.filter(reviewable);
  const starts=[...new Set([...files.filter(f=>/^readme\.md$/i.test(f.path)),...files.filter(f=>f.path==='package.json'),...files])].slice(0,3);
- return `<aside class="launchEvidence"><h2>Start with a source</h2><p>${h(report.full_name)} · ${h(report.head.slice(0,7)||'Empty repository')}</p>
- ${starts.map(f=>`<button data-investigate="${h(f.path)}">${ic('file',16)}<span>${h(f.path)}</span>↗</button>`).join('')||'<p>No eligible files in this sample.</p>'}</aside>`;
+ const commit=report.commits[0];
+ const pages=[
+   {title:'Open the source',body:starts.map(f=>`<button data-investigate="${h(f.path)}">${ic('file',15)}<span>${h(f.path)}</span>↗</button>`).join('')||'<p>No eligible files in this sample.</p>'},
+   {title:'Read the latest change',body:commit?`<a class="plateLink" href="${h(report.url)}/commit/${h(commit.sha)}" target="_blank" rel="noreferrer"><small>${h(commit.sha.slice(0,7))}</small><span>${h(commit.message)}</span> ↗</a>`:'<p>No sampled commits.</p>'},
+   {title:'Walk the file map',body:`<p>${report.files.length} indexed paths · ${report.truncated?'partial tree':'returned tree'}</p><button data-view="folder">Open file explorer ↗</button>`}
+ ];
+ const page=pages[plate];
+ return `<aside class="launchEvidence plate plate${plate}" aria-label="Repository field guide" aria-roledescription="carousel" tabindex="0">
+ <div class="plateNav"><span>FIELD GUIDE　/　0${plate+1}</span><div><button data-step="-1" aria-label="Previous slide">←</button><button data-step="1" aria-label="Next slide">→</button></div></div>
+ <div class="printArt" aria-hidden="true"></div><div class="plateText" aria-live="polite"><h2>${page.title}</h2><p>${h(report.full_name)} · ${h(report.head.slice(0,7)||'empty repository')}</p>${page.body}</div></aside>`;
 }
 function hero(){return `<section class="hero launch"><div class="heroContent">
-  <div class="eyebrow"><span class="tinyline"></span>REPOSITORY INTELLIGENCE</div><h1>Explore a repository.<br><span>Follow the evidence.</span></h1>
+  <div class="eyebrow"><span class="tinyline"></span>REVLYTH　/　REPOSITORY FIELD GUIDE</div><h1>Read between<br><span>the commits.</span></h1>
   <p>Explore the files, follow the commits, and review the code behind any public GitHub repository.</p>
   <form id="analyze" aria-busy="${busy}"><label class="urlfield">${ic('github',19)}<input id="repo" type="text" aria-label="Public GitHub repository URL" placeholder="https://github.com/owner/repository" required maxlength="300" value="${h(query)}"></label><button class="primary" ${busy?'disabled':''}>${ic('scan',17)}${busy?'Analyzing…':'Analyze'}</button></form>
   <div class="samples"><span>Try a repo</span>${['pallets/flask','deepgotnochill-cmd/cpp-practice'].map(n=>`<button data-sample="${n}" ${busy?'disabled':''}>${n}</button>`).join('')}</div></div>${launchEvidence()}</section><nav class="journeys" aria-label="Explore this report"><button data-view="activity">${ic('activity')}<b>Trace activity</b><small>See when the code changed</small></button><button data-view="folder">${ic('folder')}<b>Explore files</b><small>Map folders and inspect tooling</small></button><button data-view="insight">${ic('insight')}<b>Plan improvements</b><small>Prepare a source-based review</small></button></nav>`}
@@ -170,14 +179,14 @@ function ai(r       ){
    </section>
  </section>`;
 }
-function developer(){return `<section class="developer panel"><img src="./deep.jpg" alt="Deep Datta Chaudhury, developer of DevLens AI"><div><div class="eyebrow">MEET THE DEVELOPER</div><h1>Deep Datta Chaudhury</h1><p>I built DevLens AI for that first visit to an unfamiliar repository. I wanted to see where the work happens, follow a change back to its commit, and check a code explanation against the lines it describes.</p><div class="devskills"><span>TypeScript</span><span>Python</span><span>pgvector</span></div><a class="primary" href="https://github.com/deepgotnochill-cmd" target="_blank" rel="noreferrer">${ic('github')} GitHub profile</a></div></section>`}
+function developer(){return `<section class="developer panel"><img src="./deep.jpg" alt="Deep Datta Chaudhury, developer of Revlyth"><div><div class="eyebrow">MEET THE DEVELOPER</div><h1>Deep Datta Chaudhury</h1><p>I built Revlyth for that first visit to an unfamiliar repository. I wanted to see where the work happens, follow a change back to its commit, and check a code explanation against the lines it describes.</p><div class="devskills"><span>TypeScript</span><span>Python</span><span>pgvector</span></div><a class="primary" href="https://github.com/deepgotnochill-cmd" target="_blank" rel="noreferrer">${ic('github')} GitHub profile</a></div></section>`}
 let lastRenderedView = "";
 function render(){
  const entering = view !== lastRenderedView;
  lastRenderedView = view;
  const r=report,title=nav.find(n=>n[0]===view) [1];
  const body=view==='person'?developer():!r?'':view==='overview'?`${head()}${stats(r)}<div class="charts">${activity(r)}${languages(r)}</div><div class="lower">${commitList(r,4)}${evidence(r)}</div>`:`${head()}${view==='activity'?activity(r)+commitList(r,100):view==='folder'?projectMap(r)+toolPanel(r)+explorer(r):view==='book'?docs(r):view==='spark'?ai(r):recommendations(r)}`;
- root.innerHTML=`${sidebar()}<button class="scrim" aria-label="Close navigation" data-dismiss></button><div class="shell"><header><button id="toggle" aria-controls="side" aria-expanded="${document.body.classList.contains('menuopen')}" aria-label="Toggle navigation">${ic('menu')}</button><span class="breadcrumb">Workspace <i>/</i> <b>${h(title)}</b></span><button class="topbrand" data-search>${ic('scan',15)} Analyze repository <kbd>/</kbd></button></header><div class="content ${entering?'enterView':''}">${view==='overview'?hero():view==='person'?'':`<div class="eyebrow">REPOSITORY WORKSPACE</div><h1 class="pageh">${h(title)}</h1>`}${error?`<div class="notice" role="alert">${h(error)}</div>`:''}${body||(!error?'<div class="notice" role="status">Loading repository evidence…</div>':'')}${r&&view!=='person'?`<details class="scope"><summary>Analysis scope & sources</summary><p>${r.commits.length} sampled commits · ${r.files.length} indexed paths · ${r.truncated?'partial tree':'complete returned tree'}. Open items include issues and pull requests.</p>${(r.notes||[]).map(n=>`<p>${h(n)}</p>`).join('')}<a href="${h(r.url)}" target="_blank" rel="noreferrer">View repository on GitHub</a></details>`:''}<footer>DevLens AI <span>Made by <button data-view="person">Deep Datta Chaudhury</button></span></footer></div></div>`;
+ root.innerHTML=`${sidebar()}<button class="scrim" aria-label="Close navigation" data-dismiss></button><div class="shell"><header><button id="toggle" aria-controls="side" aria-expanded="${document.body.classList.contains('menuopen')}" aria-label="Toggle navigation">${ic('menu')}</button><span class="breadcrumb">Workspace <i>/</i> <b>${h(title)}</b></span><button class="topbrand" data-search>${ic('scan',15)} Analyze repository <kbd>/</kbd></button></header><div class="content ${entering?'enterView':''}">${view==='overview'?hero():view==='person'?'':`<div class="eyebrow">REPOSITORY WORKSPACE</div><h1 class="pageh">${h(title)}</h1>`}${error?`<div class="notice" role="alert">${h(error)}</div>`:''}${body||(!error?'<div class="notice" role="status">Loading repository evidence…</div>':'')}${r&&view!=='person'?`<details class="scope"><summary>Analysis scope & sources</summary><p>${r.commits.length} sampled commits · ${r.files.length} indexed paths · ${r.truncated?'partial tree':'complete returned tree'}. Open items include issues and pull requests.</p>${(r.notes||[]).map(n=>`<p>${h(n)}</p>`).join('')}<a href="${h(r.url)}" target="_blank" rel="noreferrer">View repository on GitHub</a></details>`:''}<footer>Revlyth <span>Made by <button data-view="person">Deep Datta Chaudhury</button></span></footer></div></div>`;
 }
 function closeMenu(){
  document.body.classList.remove('menuopen');
@@ -213,7 +222,27 @@ document.addEventListener('keydown',event=>{
    event.preventDefault();focusSearch();
  }
 });
+function turnPlate(step       ,control        ){
+ const current=root.querySelector             ('.plate');
+ if(!current)return;
+ plate=(plate+step+3)%3;
+ current.outerHTML=launchEvidence();
+ root.querySelector             (control?`.plate [data-step="${control}"]`:'.plate')?.focus({preventScroll:true});
+}
+let swipeX=0,swipeY=0;
+root.addEventListener('touchstart',e=>{swipeX=e.touches[0].clientX;swipeY=e.touches[0].clientY},{passive:true});
+root.addEventListener('touchend',e=>{
+ if(!(e.target           ).closest('.plate'))return;
+ const dx=e.changedTouches[0].clientX-swipeX,dy=e.changedTouches[0].clientY-swipeY;
+ if(Math.abs(dx)>50 && Math.abs(dx)>Math.abs(dy)*1.5)turnPlate(dx<0?1:-1);
+},{passive:true});
+root.addEventListener('keydown',e=>{
+ if((e.target           ).closest('.plate') && ['ArrowLeft','ArrowRight'].includes(e.key)){
+   e.preventDefault();turnPlate(e.key==='ArrowRight'?1:-1);
+ }
+});
 root.addEventListener('click',async e=>{const t=(e.target           ).closest             ('button');if(!t)return;
+ if(t.dataset.step){turnPlate(Number(t.dataset.step),t.dataset.step);return}
  if(t.dataset.investigate && report?.files.some(f=>reviewable(f)&&f.path===t.dataset.investigate)){
    selectSource(t.dataset.investigate);navigate('spark');return;
  }

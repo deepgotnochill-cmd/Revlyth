@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 // Exercise the distributable without network access or a server.
 async function openDashboard(hash = '') {
-  const html = await readFile('DevLens-AI.html', 'utf8');
+  const html = await readFile('Revlyth.html', 'utf8');
   const script = html.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
   const events = {};
   const windowEvents = {};

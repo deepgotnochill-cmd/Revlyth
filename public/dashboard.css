@@ -152,3 +152,30 @@ header{background:#0d151a}.topbrand{font-size:13px;color:#becbcf;border:1px soli
   .composer,.sourceContext {min-width:0}
 }
 .declaredChecks {margin:0 0 18px;border-bottom:1px solid #334540;padding-bottom:16px}.declaredChecks .inspect {margin:4px 3px 0 0}
+/* Cream stock, engraved plates and an ink masthead carry the field guide identity. */
+.hero.launch{background:#f0ebda;color:#192f26;border:1px solid #a9a38f;border-radius:6px;box-shadow:none;grid-template-columns:minmax(0,1.25fr) minmax(240px,.85fr);padding:clamp(24px,3.5vw,52px);gap:clamp(20px,3vw,50px)}
+.launch h1,.pageh,.repoTitle h2,.plate h2,.brand{font-family:Georgia,"Times New Roman",serif}
+.launch h1{color:#162d24;font-weight:500;font-size:clamp(47px,5.6vw,88px);line-height:.95;letter-spacing:-.063em;margin:22px 0}
+.launch h1 span{color:#375b47;font-style:italic}
+.launch .eyebrow,.launch .samples span,.launch .heroContent>p{color:#3d5246}
+.launch .samples button{background:transparent;color:#304e40;border-color:#acae97}
+.launch .primary{background:#254838;color:white}
+.launch .urlfield{background:#fffdf3;border-color:#8d9e8f;color:#244336}
+.launch .urlfield input{color:#172e25}.launch .urlfield input::placeholder{color:#556b5d}
+.brand{font-weight:600;letter-spacing:-1.5px}
+.launchEvidence.plate{background:#fffbec;color:#20392d;border:1px solid #9b9b83;border-radius:3px;box-shadow:4px 5px 0 #223d2c19;padding:12px;text-align:left;min-width:0;touch-action:pan-y}
+.plateNav,.plateNav>div{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.plateNav>span{color:#344e3d;font:11px/1.2 ui-monospace,monospace;letter-spacing:1px}
+.launchEvidence .plateNav button{display:grid;place-items:center;width:36px;height:32px;min-height:32px;border:1px solid #b2b19c;border-radius:2px;margin:0;padding:0;color:#20392d}
+.printArt{height:clamp(104px,10vw,155px);background:center/cover no-repeat url('./plate-0.png');margin:10px 0 14px}
+.plate1 .printArt{background-image:url('./plate-1.png')}.plate2 .printArt{background-image:url('./plate-2.png')}
+.plateText{min-height:168px}.plate .plateText h2{font-weight:500;font-size:clamp(22px,2.2vw,34px);letter-spacing:-.045em}
+.plate .plateText p,.plate .plateText button,.plateLink{color:#294538}
+.plate .plateText button{border-color:#c1c0a9;padding:6px 0;min-height:30px;margin:0}
+.plateLink{display:grid;gap:5px;margin-top:10px;overflow-wrap:anywhere}
+@media(prefers-reduced-motion:no-preference){
+ .plateText{animation:plate-ink .35s ease-out both}.printArt{transform-origin:48% 60%;animation:plate-settle .48s ease-out both}
+ @keyframes plate-ink{from{opacity:.1;transform:translateY(4px)}to{opacity:1;transform:none}}
+ @keyframes plate-settle{0%{opacity:.45;transform:translateX(4px) rotate(1deg)}60%{transform:rotate(-.5deg)}100%{opacity:1;transform:none}}
+}
+@media(max-width:800px){.hero.launch{grid-template-columns:minmax(0,1fr)}.plateText{min-height:152px}.plateNav>div button{min-width:44px;min-height:44px}.hero.launch .heroContent{max-width:100%}}

@@ -1,18 +1,18 @@
-# DevLens AI
+# Revlyth
 
-![DevLens AI project cover featuring its developer Deep Datta Chaudhury](public/social-preview.png)
+![Revlyth repository field guide cover](public/social-preview.png)
 
-DevLens AI is a public GitHub repository analyzer by **Deep Datta Chaudhury**. Explore commit activity, language composition, project structure, documentation and maintenance evidence. Open a commit or file to verify a finding. The developer profile includes Deep’s original portrait.
+Revlyth is a public GitHub repository analyzer by **Deep Datta Chaudhury**. Explore commit activity, language composition, project structure, documentation and maintenance evidence. Open a commit or file to verify a finding. Use the Investigation desk to read a source file at the analyzed commit and follow a question back to its cited lines.
 
 ## Open the demo
 
-[Launch DevLens AI](https://deepgotnochill-cmd.github.io/DevLens-AI/) to analyze a public repository in your browser. This edition uses anonymous GitHub REST requests and requires no API key. Open Investigation desk, select a source file, and ask a question without signing in. The public demo shares 20 AI review attempts per UTC day.
+[Launch Revlyth](https://deepgotnochill-cmd.github.io/Revlyth/) to analyze a public repository in your browser. This edition uses anonymous GitHub REST requests and requires no API key. Open Investigation desk, select a source file, and ask a question without signing in. The public demo shares 20 AI review attempts per UTC day.
 
-Download the project and open **DevLens-AI.html** in a desktop browser. The bundled React report works offline. Enter a public GitHub URL for a fresh report, or choose the Flask or C++ practice shortcut. Press **/** to focus the search field. Hover or keyboard-focus a point in the activity chart to read its date and count.
+Download the project and open **Revlyth.html** in a desktop browser. The bundled React report works offline. Enter a public GitHub URL for a fresh report, or choose the Flask or C++ practice shortcut. Press **/** to focus the search field. Hover or keyboard-focus a point in the activity chart to read its date and count.
 
 ### Publish the dashboard on GitHub Pages
 
-Place the contents of this folder at your repository root. In **Settings → Pages**, choose **GitHub Actions**. From **Actions**, run **Publish dashboard**. The workflow tests and builds the static dashboard and publishes it only when manually started. Its repository-relative assets support project URLs such as `https://USERNAME.github.io/REPOSITORY/`. The public demo uses GitHub’s anonymous API. For AI answers, run the full stack below.
+Place the contents of this folder at your repository root. In **Settings → Pages**, choose **GitHub Actions**. From **Actions**, run **Publish dashboard**. The workflow tests and builds the static dashboard and publishes it on pushes to main or when manually started. Its repository-relative assets support project URLs such as `https://USERNAME.github.io/REPOSITORY/`. The public demo uses GitHub’s anonymous API. For AI answers, run the full stack below.
 
 Use **public/social-preview.png** as the GitHub social preview or upload it as media for the LinkedIn project.
 
@@ -107,7 +107,7 @@ The Docker Compose gateway exposes the API at `http://localhost:3000/api`. Appen
 Example analysis request:
 
 ```sh
-curl -X POST http://localhost:3000/api/analyze -H "Content-Type: application/json" -d '{"url":"https://github.com/deepgotnochill-cmd/DevLens-AI"}'
+curl -X POST http://localhost:3000/api/analyze -H "Content-Type: application/json" -d '{"url":"https://github.com/deepgotnochill-cmd/Revlyth"}'
 ```
 
 For `POST /explain`, send `url`, `revision` (the full `head` from the analysis response), `path` (a returned source-file path), and `question`. A successful answer includes `sources` with the file path, line range, excerpt and GitHub link.
@@ -118,7 +118,7 @@ FastAPI provides the full schemas at `/docs`. GitHub requests go only to the fix
 
 ## Private AI review on Render
 
-[Start the Render deployment](https://render.com/deploy?repo=https://github.com/deepgotnochill-cmd/DevLens-AI). The blueprint deploys the Python API and PostgreSQL with pgvector in Singapore. Enter your own OpenAI key in Render's secret field. The hosted workspace uses the username **deep** and the generated **REVIEW_PASSWORD** from your service environment. Open the web service's HTTPS URL and sign in to analyze your repository and ask questions under Investigation desk. The health check and POST /public/explain are public. The public route accepts the same JSON as /api/explain, and reserves a PostgreSQL quota slot before model calls. PUBLIC_AI_DAILY_LIMIT configures the shared daily attempt limit (default 20, zero pauses access). Failed provider calls count toward this limit.
+[Start the Render deployment](https://render.com/deploy?repo=https://github.com/deepgotnochill-cmd/Revlyth). The blueprint deploys the Python API and PostgreSQL with pgvector in Singapore. Enter your own OpenAI key in Render's secret field. The hosted workspace uses the username **deep** and the generated **REVIEW_PASSWORD** from your service environment. Open the web service's HTTPS URL and sign in to analyze your repository and ask questions under Investigation desk. The health check and POST /public/explain are public. The public route accepts the same JSON as /api/explain, and reserves a PostgreSQL quota slot before model calls. PUBLIC_AI_DAILY_LIMIT configures the shared daily attempt limit (default 20, zero pauses access). Failed provider calls count toward this limit.
 
 The free web service can sleep when idle and the free database expires after 30 days. Model calls use your provider account. Review plan details before enabling a paid service.
 
@@ -128,9 +128,9 @@ In the public dashboard, open **Recommendations → Prepare an AI review prompt*
 
 ```powershell
 $origin = 'https://YOUR-SERVICE.onrender.com'
-$credential = Get-Credential -UserName deep -Message 'DevLens review workspace'
+$credential = Get-Credential -UserName deep -Message 'Revlyth review workspace'
 $headers = @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('deep:' + $credential.GetNetworkCredential().Password)) }
-$url = 'https://github.com/deepgotnochill-cmd/DevLens-AI'
+$url = 'https://github.com/deepgotnochill-cmd/Revlyth'
 $report = Invoke-RestMethod "$origin/api/analyze" -Method Post -Headers $headers -ContentType 'application/json' -Body (@{url=$url} | ConvertTo-Json)
 $body = @{url=$url; revision=$report.head; path='api/analyzer.py'; question='Suggest one improvement to maintainability supported by this file. Cite the exact lines, describe the impact, and give a regression test.'}
 Invoke-RestMethod "$origin/api/explain" -Method Post -Headers $headers -ContentType 'application/json' -Body ($body | ConvertTo-Json) | ConvertTo-Json -Depth 8

@@ -42,7 +42,7 @@ async def authenticate(request: Request, call_next):
             supplied = b""
         expected = ("deep:" + os.environ["REVIEW_PASSWORD"]).encode()
         if not secrets.compare_digest(supplied, expected):
-            return Response(status_code=401, headers={"WWW-Authenticate": 'Basic realm="DevLens review"'})
+            return Response(status_code=401, headers={"WWW-Authenticate": 'Basic realm="Revlyth review"'})
     return await call_next(request)
 
 
@@ -53,7 +53,7 @@ def health():
 
 @app.get("/", response_class=HTMLResponse)
 def dashboard():
-    page = (ROOT / "DevLens-AI.html").read_text(encoding="utf-8")
+    page = (ROOT / "Revlyth.html").read_text(encoding="utf-8")
     return page.replace('id="devlens"', 'id="devlens" data-api="/api"', 1)
 
 
