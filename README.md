@@ -6,7 +6,7 @@ DevLens AI is a public GitHub repository analyzer by **Deep Datta Chaudhury**. E
 
 ## Open the demo
 
-[Launch DevLens AI](https://deepgotnochill-cmd.github.io/DevLens-AI/) to analyze a public repository in your browser. This edition uses anonymous GitHub REST requests and requires no API key. Open Code explainer, select a source file, and ask a question without signing in. The public demo shares 20 AI review attempts per UTC day.
+[Launch DevLens AI](https://deepgotnochill-cmd.github.io/DevLens-AI/) to analyze a public repository in your browser. This edition uses anonymous GitHub REST requests and requires no API key. Open Investigation desk, select a source file, and ask a question without signing in. The public demo shares 20 AI review attempts per UTC day.
 
 Download the project and open **DevLens-AI.html** in a desktop browser. The bundled React report works offline. Enter a public GitHub URL for a fresh report, or choose the Flask or C++ practice shortcut. Press **/** to focus the search field. Hover or keyboard-focus a point in the activity chart to read its date and count.
 
@@ -21,6 +21,8 @@ Use **public/social-preview.png** as the GitHub social preview or upload it as m
 Open **File explorer** to drill into the project map. Folder bars show indexed descendant file counts for up to twelve immediate folders per level. A partial-tree notice identifies incomplete coverage. **Tooling evidence** links recognized configuration filenames to their exact Git revision. These checks identify configuration files rather than inferring runtime dependencies or versions.
 
 From **Recommendations**, expand the review prompt and choose **Download review as Markdown**. The export includes revision, sample size, observed maintenance signals, and links to tooling evidence. Visual repository navigation was inspired by [RepoMind](https://github.com/403errors/repomind).
+
+From the Overview source list or File explorer, choose a file to open the Investigation desk. **Read pinned source** makes one anonymous GitHub request for the selected text file. Find text locally and open the displayed line range at the analyzed commit. In a package.json file, the desk links recognized build, test, lint and typecheck scripts to unambiguous declaration lines. These are declared commands. Their execution status is unknown. Preparing a test question fills the editor. Submitting the question uses the configured AI service.
 
 ## Run the full stack
 
@@ -37,7 +39,7 @@ Visit **http://localhost:3000**. Nginx serves the Next.js static export and forw
 1. Enter an HTTPS GitHub repository URL and select **Analyze**.
 2. Use Overview for exact-source metrics, UTC commit samples and language-byte proportions.
 3. Open File explorer or Documentation to inspect files at the sampled Git revision. Recommendations identify their file evidence and flag incomplete trees.
-4. In Code explainer, choose a text file, ask a question and expand its cited excerpts.
+4. In Investigation desk, choose a text file, ask a question and expand its cited excerpts.
 
 The first screen shows a dated React repository snapshot. Its commit page and root tree are verified against the same revision. Under Analysis scope & sources, review the sample boundaries. Live analyses replace that snapshot only after the GitHub requests succeed.
 
@@ -116,7 +118,7 @@ FastAPI provides the full schemas at `/docs`. GitHub requests go only to the fix
 
 ## Private AI review on Render
 
-[Start the Render deployment](https://render.com/deploy?repo=https://github.com/deepgotnochill-cmd/DevLens-AI). The blueprint deploys the Python API and PostgreSQL with pgvector in Singapore. Enter your own OpenAI key in Render's secret field. The hosted workspace uses the username **deep** and the generated **REVIEW_PASSWORD** from your service environment. Open the web service's HTTPS URL and sign in to analyze your repository and ask questions under Code explainer. The health check and POST /public/explain are public. The public route accepts the same JSON as /api/explain, and reserves a PostgreSQL quota slot before model calls. PUBLIC_AI_DAILY_LIMIT configures the shared daily attempt limit (default 20, zero pauses access). Failed provider calls count toward this limit.
+[Start the Render deployment](https://render.com/deploy?repo=https://github.com/deepgotnochill-cmd/DevLens-AI). The blueprint deploys the Python API and PostgreSQL with pgvector in Singapore. Enter your own OpenAI key in Render's secret field. The hosted workspace uses the username **deep** and the generated **REVIEW_PASSWORD** from your service environment. Open the web service's HTTPS URL and sign in to analyze your repository and ask questions under Investigation desk. The health check and POST /public/explain are public. The public route accepts the same JSON as /api/explain, and reserves a PostgreSQL quota slot before model calls. PUBLIC_AI_DAILY_LIMIT configures the shared daily attempt limit (default 20, zero pauses access). Failed provider calls count toward this limit.
 
 The free web service can sleep when idle and the free database expires after 30 days. Model calls use your provider account. Review plan details before enabling a paid service.
 

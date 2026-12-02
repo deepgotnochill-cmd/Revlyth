@@ -53,3 +53,33 @@ export function signals(r:Report){
 }
 export const safe=(v:unknown)=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 
+export function reviewable(file:Entry) {
+  return file.type==='blob' && file.size>0 && file.size<=60000 &&
+    /\.(py|tsx?|jsx?|md|go|rs|cpp|c|h|css|java|rb|toml|ya?ml|json|sh|kt)$/i.test(file.path);
+}
+
+export async function readIndexedFile(report:Report,path:string):Promise<string[]> {
+  const entry=report.files.find(file=>file.path===path && reviewable(file));
+  if(!entry || !/^[a-f0-9]{40}$/i.test(report.head)) throw Error('Select an indexed text file with a known revision.');
+  const encoded=path.split('/').map(encodeURIComponent).join('/');
+  const data=await request('https://api.github.com/repos/'+slug(report.url)+'/contents/'+encoded+'?ref='+report.head);
+  if(data.path!==path || data.type!=='file' || data.encoding!=='base64' || typeof data.content!=='string' ||
+     data.content.length>90000 || data.size!==entry.size || (entry.sha && data.sha!==entry.sha))
+    throw Error('GitHub did not return the indexed file. Open its pinned source to inspect it.');
+  const bytes=Uint8Array.from(atob(data.content),c=>c.charCodeAt(0));
+  if(bytes.length!==entry.size || bytes.includes(0)) throw Error('Source preview is unavailable for this file.');
+  return new TextDecoder('utf-8',{fatal:true}).decode(bytes).replace(/\n$/, '').split(/\r?\n/);
+}
+export function declaredChecks(path:string,lines:string[]) {
+  if(path.split('/').pop()!=='package.json')return [];
+  let scripts;
+  try{scripts=JSON.parse(lines.join('\n'))?.scripts}catch{return []}
+  if(!scripts || typeof scripts!=='object' || Array.isArray(scripts))return [];
+  return ['test','lint','typecheck','build'].flatMap(name=>{
+    const command=scripts[name];
+    if(typeof command!=='string' || !command.trim())return [];
+    const pattern=new RegExp('^\\s*"'+name+'"\\s*:\\s*('+JSON.stringify(command).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')\\s*,?\\s*$');
+    const hits=lines.flatMap((text,index)=>pattern.test(text)?[index+1]:[]);
+    return hits.length===1?[{name,command,line:hits[0]}]:[];
+  });
+}

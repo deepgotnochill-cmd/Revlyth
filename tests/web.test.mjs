@@ -25,3 +25,31 @@ test('successful requests are cached; failures are retryable',async()=>{
   try{await assert.rejects(loadRepo('https://github.com/a/b','/api'));await loadRepo('https://github.com/a/b','/api');await loadRepo('https://github.com/a/b','/api');assert.equal(calls,2)}finally{globalThis.fetch=original}
 });
 
+import {readIndexedFile} from '../src/model.ts';
+test('source reader uses the analyzed revision and rejects mismatched bytes or paths', async()=>{
+  const original=globalThis.fetch;
+  const file={type:'blob',path:'docs/a b.md',size:3,sha:'blob-id'};
+  const report={url:'https://github.com/test/repo',head:'f'.repeat(40),files:[file]};
+  let payload={...file,type:'file',content:'YQpi',encoding:'base64'};
+  globalThis.fetch=async url=>{
+    assert.equal(url,'https://api.github.com/repos/test/repo/contents/docs/a%20b.md?ref='+report.head);
+    return Response.json(payload);
+  };
+  try{
+    assert.deepEqual(await readIndexedFile(report,file.path),['a','b']);
+    payload={...payload,path:'wrong.md'};
+    await assert.rejects(readIndexedFile(report,file.path));
+    payload={...payload,path:file.path,content:'YQ=='};
+    await assert.rejects(readIndexedFile(report,file.path));
+    await assert.rejects(readIndexedFile(report,'unindexed.md'));
+  }finally{globalThis.fetch=original}
+});
+import {declaredChecks} from '../src/model.ts';
+test('checks cite unique literal script declarations in the manifest',()=>{
+  const lines=JSON.stringify({scripts:{test:'node --test',lint:'lint [a-z]'}},null,2).split('\n');
+  assert.deepEqual(declaredChecks('app/package.json',lines).map(c=>c.line),[3,4]);
+  assert.deepEqual(declaredChecks('package.json',['broken']),[]);
+  assert.deepEqual(declaredChecks('other.json',lines),[]);
+  const ambiguous=JSON.stringify({scripts:{test:'x'},other:{test:'x'}},null,2);
+  assert.deepEqual(declaredChecks('package.json',ambiguous.split('\n')),[]);
+});

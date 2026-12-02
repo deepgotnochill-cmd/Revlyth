@@ -1,4 +1,4 @@
-import {safe as h,loadRepo,request,signals,buckets} from './model.ts';
+import {safe as h,loadRepo,request,signals,buckets,reviewable,readIndexedFile,declaredChecks} from './model.ts';
 import type {Report} from './model.ts';
 
 const root=document.querySelector<HTMLElement>('#devlens')!;
@@ -25,31 +25,25 @@ const paths:Record<string,string>={
  link:'<path d="M14 3h7v7m0-7L10 14m0-9H4v15h15v-6"/>'
 };
 const ic=(key:string,n=18)=>`<svg aria-hidden="true" width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${paths[key]||''}</svg>`;
-const nav=[['overview','Overview'],['activity','Commit activity'],['folder','File explorer'],['book','Documentation'],['spark','Code explainer'],['insight','Recommendations'],['person','Meet the developer']];
+const nav=[['overview','Overview'],['activity','Commit activity'],['folder','File explorer'],['book','Documentation'],['spark','Investigation desk'],['insight','Recommendations'],['person','Meet the developer']];
 const compact=(n:number)=>Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(n);
 const date=(s:string)=>new Date(s).toLocaleDateString('en',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
 const colors=['#6ae3c8','#99aaf2','#e6b673','#8293a1','#e48faa','#8997d9','#c1c6d4'];
 let report:Report|null=null,view='overview',featured=true,busy=false,error='',days=14,dir='',answer='',question='',selected='',aiBusy=false,aiToken=0,query='',fileSearch='';
 function brand(){return `<span class="brandmark"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path fill="#64e5cb" fill-rule="evenodd" d="M16 1 30 9v14l-14 8L2 23V9zm0 6-8 5v8l8 5 8-5v-8z"/><path fill="#64e5cb" d="m16 11 5 3v5l-5 3-5-3v-5z"/></svg></span><span>DevLens <em>AI</em></span>`}
 function sidebar(){return `<aside id="side"><div class="brand">${brand()}</div><div class="sidebody">${nav.map(([id,label],i)=>`${i===0?'<p class="navgroup">WORKSPACE</p>':i===4?'<p class="navgroup">INTELLIGENCE</p>':i===6?'<p class="navgroup">ABOUT</p>':''}<button data-view="${id}" class="nav ${view===id?'active':''}" ${view===id?'aria-current="page"':''}>${ic(id)}${label}</button>`).join('')}</div><button class="signature" data-view="person"><img src="./deep.jpg" alt=""><span><b>Deep Datta Chaudhury</b><small>Platform developer</small></span></button></aside>`}
-function artwork(){
-  // Decorative exploded lens. Its geometry is independent of repository metrics.
-  const layers=[87,66,45,24].map((y,i)=>`<g transform="translate(0 ${y})" opacity="${.55+i*.14}">
-    <path d="M38 80 Q125 8 212 80 L212 87 Q125 159 38 87Z" fill="url(#edge)" stroke="#75e8da"/>
-    <path d="M38 80 Q125 8 212 80 Q125 152 38 80Z" fill="url(#glass)" stroke="#a5fff0"/>
-    <ellipse cx="125" cy="80" rx="51" ry="19" fill="none" stroke="#92ede0"/>
-    <ellipse cx="125" cy="80" rx="31" ry="11" fill="#123c40" stroke="#8adbcf"/>
-    </g>`).join('');
-  return `<svg class="optics" viewBox="0 0 250 225" aria-hidden="true"><defs>
-    <linearGradient id="glass" x2="1" y2="1"><stop stop-color="#a2ffed"/><stop offset=".37" stop-color="#378886"/><stop offset=".72" stop-color="#193e50"/><stop offset="1" stop-color="#6fe9ce"/></linearGradient>
-    <linearGradient id="edge"><stop stop-color="#368383"/><stop offset=".5" stop-color="#143440"/><stop offset="1" stop-color="#84efdb"/></linearGradient>
-    </defs><g fill="none" stroke="#67e6ca" opacity=".25"><ellipse cx="125" cy="183" rx="99" ry="31"/><path d="M125 10v195 M12 143l215 57 M15 200l212-63" stroke-dasharray="3 5"/></g><g class="lens-stack">${layers}</g></svg>`;
+function launchEvidence(){
+ if(!report)return '';
+ const files=report.files.filter(reviewable);
+ const starts=[...new Set([...files.filter(f=>/^readme\.md$/i.test(f.path)),...files.filter(f=>f.path==='package.json'),...files])].slice(0,3);
+ return `<aside class="launchEvidence"><h2>Start with a source</h2><p>${h(report.full_name)} · ${h(report.head.slice(0,7)||'Empty repository')}</p>
+ ${starts.map(f=>`<button data-investigate="${h(f.path)}">${ic('file',16)}<span>${h(f.path)}</span>↗</button>`).join('')||'<p>No eligible files in this sample.</p>'}</aside>`;
 }
-function hero(){return `<section class="hero launch"><div class="heroart">${artwork()}<span class="lensReticle" aria-hidden="true"></span></div><div class="heroContent">
-  <div class="eyebrow"><span class="tinyline"></span>REPOSITORY INTELLIGENCE</div><h1>Understand the repo.<br><span>Know where to start.</span></h1>
+function hero(){return `<section class="hero launch"><div class="heroContent">
+  <div class="eyebrow"><span class="tinyline"></span>REPOSITORY INTELLIGENCE</div><h1>Explore a repository.<br><span>Follow the evidence.</span></h1>
   <p>Explore the files, follow the commits, and review the code behind any public GitHub repository.</p>
   <form id="analyze" aria-busy="${busy}"><label class="urlfield">${ic('github',19)}<input id="repo" type="text" aria-label="Public GitHub repository URL" placeholder="https://github.com/owner/repository" required maxlength="300" value="${h(query)}"></label><button class="primary" ${busy?'disabled':''}>${ic('scan',17)}${busy?'Analyzing…':'Analyze'}</button></form>
-  <div class="samples"><span>Try a repo</span>${['pallets/flask','deepgotnochill-cmd/cpp-practice'].map(n=>`<button data-sample="${n}" ${busy?'disabled':''}>${n}</button>`).join('')}</div></div></section><nav class="journeys" aria-label="Explore this report"><button data-view="activity">${ic('activity')}<b>Trace activity</b><small>See when the code changed</small></button><button data-view="folder">${ic('folder')}<b>Explore files</b><small>Map folders and inspect tooling</small></button><button data-view="insight">${ic('insight')}<b>Plan improvements</b><small>Prepare a source-based review</small></button></nav>`}
+  <div class="samples"><span>Try a repo</span>${['pallets/flask','deepgotnochill-cmd/cpp-practice'].map(n=>`<button data-sample="${n}" ${busy?'disabled':''}>${n}</button>`).join('')}</div></div>${launchEvidence()}</section><nav class="journeys" aria-label="Explore this report"><button data-view="activity">${ic('activity')}<b>Trace activity</b><small>See when the code changed</small></button><button data-view="folder">${ic('folder')}<b>Explore files</b><small>Map folders and inspect tooling</small></button><button data-view="insight">${ic('insight')}<b>Plan improvements</b><small>Prepare a source-based review</small></button></nav>`}
 function head(){return report?`<div class="repohead"><div><div class="repoTitle"><span class="repoicon">${ic('github',21)}</span><h2>${h(report.full_name.split('/')[0])}<i> / </i><strong>${h(report.full_name.split('/')[1])}</strong></h2><span class="badge">Public</span></div><p>${h(report.description)}</p><div class="revision">${ic('branch',14)}<span>${h(report.default_branch)}</span>${report.head ? `<a href="${h(report.url)}/commit/${h(report.head)}" target="_blank" rel="noreferrer" aria-label="View analyzed commit ${h(report.head)}">${h(report.head.slice(0,7))} ${ic('link',12)}</a>` : ''}</div></div><div class="stamp"><span class="badge source">${ic('time',13)} ${featured?'Saved snapshot':'Analyzed'}</span><small>${date(report.analyzed_at)} UTC</small></div></div>`:''}
 function stats(r:Report){return `<div class="stats">${[['star','Stars',r.stars,'gold'],['branch','Forks',r.forks,'purple'],['issue','Open items',r.open_items,'green'],['eye','Watchers',r.watchers,'blue']].map(([key,label,val,color])=>`<article class="stat"><div><span class="metricicon ${color}">${ic(String(key),17)}</span><span>${label}</span></div><b title="${Number(val).toLocaleString()}">${compact(Number(val))}</b></article>`).join('')}</div>`}
 function activity(r:Report){
@@ -113,7 +107,7 @@ function toolPanel(r:Report){
 function explorer(r:Report){
  const prefix=dir?dir+'/':'',needle=fileSearch.toLowerCase();
  const files=r.files.filter(f=>needle?f.path.toLowerCase().includes(needle):f.path.startsWith(prefix)&&!f.path.slice(prefix.length).includes('/')).sort((a,b)=>Number(b.type==='tree')-Number(a.type==='tree')||a.path.localeCompare(b.path));
- return `<section class="panel"><div class="panelhead"><h3>${ic('folder')} File explorer</h3><span class="badge">${h(r.default_branch)}</span></div><p>${r.truncated?'Partial file listing':'Indexed file tree'} · ${h(r.head.slice(0,7))}</p><input id="filter" placeholder="Filter paths…" aria-label="Filter file paths" value="${h(fileSearch)}"><div class="crumb"><button data-dir="">Repository root</button> / ${h(dir)}</div><div id="files">${files.slice(0,200).map(f=>`<div class="row">${ic(f.type==='tree'?'folder':'file',16)}${f.type==='tree' && r.files.some(e=>e.path.startsWith(f.path+'/'))?`<button class="plain" data-dir="${h(f.path)}">${h(f.path)}</button>`:`<a href="${srcLink(r,f.path,f.type==='tree'?'tree':'blob')}" target="_blank" rel="noreferrer">${h(f.path)}</a>`}</div>`).join('')||'<p>No matching paths.</p>'}${files.length>200?'<p>Showing the first 200 matches. Refine your filter.</p>':''}</div></section>`;
+ return `<section class="panel"><div class="panelhead"><h3>${ic('folder')} File explorer</h3><span class="badge">${h(r.default_branch)}</span></div><p>${r.truncated?'Partial file listing':'Indexed file tree'} · ${h(r.head.slice(0,7))}</p><input id="filter" placeholder="Filter paths…" aria-label="Filter file paths" value="${h(fileSearch)}"><div class="crumb"><button data-dir="">Repository root</button> / ${h(dir)}</div><div id="files">${files.slice(0,200).map(f=>`<div class="row">${ic(f.type==='tree'?'folder':'file',16)}${f.type==='tree' && r.files.some(e=>e.path.startsWith(f.path+'/'))?`<button class="plain" data-dir="${h(f.path)}">${h(f.path)}</button>`:`<a href="${srcLink(r,f.path,f.type==='tree'?'tree':'blob')}" target="_blank" rel="noreferrer">${h(f.path)}</a>`}${reviewable(f)?`<button class="inspect" data-investigate="${h(f.path)}" aria-label="Investigate ${h(f.path)}">Investigate</button>`:''}</div>`).join('')||'<p>No matching paths.</p>'}${files.length>200?'<p>Showing the first 200 matches. Refine your filter.</p>':''}</div></section>`;
 }
 function docs(r:Report){const files=r.files.filter(f=>f.type==='blob'&&/(^|\/)(readme|contributing|changelog|license)|^docs\//i.test(f.path));return `<section class="panel"><h3>${ic('book')} Documentation</h3><p>Documentation and guides found in the sampled tree.</p>${files.slice(0,160).map(f=>`<div class="row">${ic('file',16)}<a href="${srcLink(r,f.path)}" target="_blank" rel="noreferrer">${h(f.path)}</a></div>`).join('')||'<p>No matching documents in the sample.</p>'}</section>`}
 function brief(r:Report){
@@ -130,8 +124,27 @@ const reviewPrompts = [
  ['Trace the inputs', 'How does this file handle inputs and errors? Cite the relevant lines.'],
  ['Suggest a test', 'Suggest a test for a behavior visible in this file. Cite the lines that justify it.']
 ];
+let lines:string[]|null=null, readerError='', reading=false, line=1, findText='', noMatch=false, readToken=0;
+function selectSource(path:string){
+ selected=path; question=''; answer=''; aiBusy=false; aiToken++;
+ lines=null; readerError=''; reading=false; line=1; findText=''; noMatch=false; readToken++;
+}
+function reader(r:Report){
+ if(!lines)return `<div class="sourceReader"><button type="button" class="inspect" data-read ${reading?'disabled':''}>${reading?'Loading source…':'Read pinned source'}</button>
+ ${readerError?`<p role="alert">${h(readerError)}</p>`:''}</div>`;
+ const end=Math.min(lines.length,line+5);
+ const checks=declaredChecks(selected,lines);
+ const tasks=checks.length?`<div class="declaredChecks"><h3>Declared project checks</h3><p>Inspect the declared command before running a local check.</p>
+ ${checks.map(c=>`<button class="inspect" data-line="${c.line}">${h(c.name)} · line ${c.line}</button>`).join(' ')}</div>`:'';
+
+ return `<section class="sourceReader">${tasks}<form id="findLine"><label>Find text in this file<input id="literal" maxlength="200" required value="${h(findText)}"></label><button class="inspect">Find next</button></form>
+ ${noMatch?'<p role="status">No matching line in this file.</p>':''}
+ <a href="${srcLink(r,selected)}#L${line}-L${end}" target="_blank" rel="noreferrer">Lines ${line}–${end} ↗</a>
+ <pre tabindex="0">${lines.slice(line-1,end).map((v,i)=>`<span>${line+i}</span>  ${h(v)}`).join('\n')}</pre>
+ <button type="button" class="inspect" data-ask-lines>Prepare a test question for these lines</button></section>`;
+}
 function ai(r:Report){
- const files=r.files.filter(f=>f.type==='blob'&&f.size>0&&f.size<=60000&&/\.(py|tsx?|jsx?|md|go|rs|cpp|c|h|css|java|rb|toml|ya?ml|json|sh|kt)$/i.test(f.path));
+ const files=r.files.filter(reviewable);
  const file=files.find(f=>f.path===selected) || files[0];
  selected=file?.path || '';
  return `<section class="reviewDesk">
@@ -145,14 +158,14 @@ function ai(r:Report){
      </dl><a href="${srcLink(r,file.path)}" target="_blank" rel="noreferrer">Open source ${ic('link',14)}</a>`:'<p>No eligible text files in this report.</p>'}
    </aside>
    <section class="panel composer">
-     <h3>${ic('spark')} Ask about this file</h3>
-     <form id="explain" aria-busy="${aiBusy}">
+     <h3>${ic('spark')} Investigate a file</h3>
+     <div class="fileChoice">
        <label>Source file<select id="source">${files.map(f=>`<option ${f.path===selected?'selected':''}>${h(f.path)}</option>`).join('')}</select></label>
-       <label>Your question<textarea id="question" maxlength="1200" minlength="3" required placeholder="Which lines should I understand first?">${h(question)}</textarea></label>
+       </div>${file?reader(r):''}<form id="explain" aria-busy="${aiBusy}"><label>Your question<textarea id="question" maxlength="1200" minlength="3" required placeholder="Which lines should I understand first?">${h(question)}</textarea></label>
        <div class="promptChoices" role="group" aria-label="Suggested questions">${reviewPrompts.map(([label],i)=>`<button type="button" data-prompt="${i}">${h(label)}</button>`).join('')}</div>
        <button class="primary" ${!explainApi||!file||aiBusy?'disabled':''}>${ic('spark')} ${aiBusy?'Retrieving evidence…':'Explain code'}</button>
      </form>
-     ${!explainApi?'<div class="notice">Open Recommendations to prepare a review prompt, or use Code explainer on the hosted dashboard.</div>':''}
+     ${!explainApi?'<div class="notice">Open Recommendations to prepare a review prompt, or use the investigation desk on the hosted dashboard.</div>':''}
      <div aria-live="polite">${answer}</div>
    </section>
  </section>`;
@@ -200,7 +213,29 @@ document.addEventListener('keydown',event=>{
    event.preventDefault();focusSearch();
  }
 });
-root.addEventListener('click',e=>{const t=(e.target as Element).closest<HTMLElement>('button');if(!t)return;
+root.addEventListener('click',async e=>{const t=(e.target as Element).closest<HTMLElement>('button');if(!t)return;
+ if(t.dataset.investigate && report?.files.some(f=>reviewable(f)&&f.path===t.dataset.investigate)){
+   selectSource(t.dataset.investigate);navigate('spark');return;
+ }
+ if(t.hasAttribute('data-read') && report && !reading){
+   const token=++readToken; reading=true;readerError='';render();
+   try{const data=await readIndexedFile(report,selected);if(token===readToken)lines=data}
+   catch(err){if(token===readToken)readerError=(err as Error).message}
+   finally{if(token===readToken){reading=false;render();if(view==='spark')root.querySelector<HTMLElement>('#literal, [data-read]')?.focus()}}
+   return;
+ }
+ if(t.dataset.line && lines){
+   const next=Number(t.dataset.line);
+   if(Number.isInteger(next) && next>=1 && next<=lines.length){
+     line=next;noMatch=false;render();root.querySelector<HTMLElement>('.sourceReader pre')?.focus();
+   }
+   return;
+ }
+ if(t.hasAttribute('data-ask-lines') && lines){
+   const excerpt=lines.slice(line-1,line+5).join('\n').slice(0,700);
+   question=`What behavior should I verify around lines ${line}–${Math.min(line+5,lines.length)}? Suggest a test only if the retrieved evidence supports it. Selected source excerpt:\n${excerpt}`;
+   render();root.querySelector<HTMLElement>('#question')?.focus();return;
+ }
  if(t.id==='toggle'){t.setAttribute('aria-expanded',String(document.body.classList.toggle('menuopen')));return}
  if(t.hasAttribute('data-export-review') && report){
    const evidence=tooling(report).map(f=>f.name+' — '+srcLink(report!,f.path).replaceAll('&amp;','&'));
@@ -225,11 +260,20 @@ root.addEventListener('click',e=>{const t=(e.target as Element).closest<HTMLElem
  if(t.dataset.dir!==undefined){dir=t.dataset.dir;fileSearch='';render()}
 });
 root.addEventListener('input',e=>{const t=e.target as HTMLInputElement;if(t.id==='repo')query=t.value;if(t.id==='question')question=t.value;if(t.id==='filter'){fileSearch=t.value;if(report){const template=document.createElement('template');template.innerHTML=explorer(report);const rows=template.content.querySelector('#files');if(rows)root.querySelector('#files')?.replaceChildren(...Array.from(rows.childNodes))}}});
-root.addEventListener('change',e=>{const t=e.target as HTMLSelectElement;if(t.id==='days'){days=Number(t.value);render()}if(t.id==='source'){selected=t.value;answer='';aiToken++;aiBusy=false;render()}});
+root.addEventListener('change',e=>{const t=e.target as HTMLSelectElement;if(t.id==='days'){days=Number(t.value);render()}if(t.id==='source'){selectSource(t.value);render();root.querySelector<HTMLElement>('#source')?.focus()}});
 let sequence=0;
 root.addEventListener('submit',async e=>{
  e.preventDefault();const id=(e.target as HTMLFormElement).id;
- if(id==='analyze'&&!busy){const seq=++sequence;busy=true;error='';render();try{const next=await loadRepo(query.trim(),api);if(seq===sequence){report=next;featured=false;dir='';fileSearch='';selected='';answer='';aiToken++;aiBusy=false}}catch(err){error=(err as Error).message+(report?' The previous report is still displayed.':'')}finally{busy=false;render()}}
+ if(id==='findLine' && lines){
+   const term=root.querySelector<HTMLInputElement>('#literal')!.value;
+   const offset=term===findText?line:0;
+   const matches=(value:string)=>value.toLowerCase().includes(term.toLowerCase());
+   let index=lines.findIndex((v,i)=>i>=offset && matches(v));
+   if(index<0)index=lines.findIndex(matches);
+   noMatch=index<0;if(!noMatch)line=index+1;findText=term;render();
+   root.querySelector<HTMLElement>('#findLine button')?.focus();return;
+ }
+ if(id==='analyze' &&!busy){const seq=++sequence;busy=true;error='';render();try{const next=await loadRepo(query.trim(),api);if(seq===sequence){report=next;featured=false;dir='';fileSearch='';selectSource('')}}catch(err){error=(err as Error).message+(report?' The previous report is still displayed.':'')}finally{busy=false;render()}}
  if(id==='explain'&&report&&explainApi&&!aiBusy){const token=++aiToken;aiBusy=true;answer='';render();try{const v=await request(explainApi+'/explain',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:report.url,revision:report.head,path:selected,question})});if(token===aiToken)answer=`<article class="rec"><h3>Explanation</h3><p class="answer">${h(v.answer)}</p>${v.sources.map((s:{start:number,end:number,excerpt:string,path:string})=>`<details class="citation"><summary>${h(s.path)} · lines ${s.start}–${s.end}</summary><pre>${h(s.excerpt)}</pre><a href="${srcLink(report!,s.path)}#L${Number(s.start)}-L${Number(s.end)}" target="_blank" rel="noreferrer">View cited lines on GitHub ${ic('link',13)}</a></details>`).join('')}</article>`}catch(err){if(token===aiToken)answer=`<p role="alert" class="notice">${h((err as Error).message)}</p>`}finally{if(token===aiToken)aiBusy=false;render()}}
 });
 readLocation();

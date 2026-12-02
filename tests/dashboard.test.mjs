@@ -72,3 +72,12 @@ test('keyboard shortcut returns to the analyzer and focuses its input', async ()
   assert.equal(prevented,true);
   assert.equal(app.getFocus(),'#repo');
 });
+test('a suggested source opens the desk at the exact file without submitting an AI request', async()=>{
+  const app=await openDashboard();
+  const path=app.root.innerHTML.match(/data-investigate="([^"]+)"/)[1];
+  app.click({investigate:path});
+  assert.equal(app.location.hash,'spark');
+  assert.ok(app.root.innerHTML.includes('<option selected>'+path+'</option>'));
+  assert.match(app.root.innerHTML,/Read pinned source/);
+  assert.match(app.root.innerHTML,/Explain code/);
+});
