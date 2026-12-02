@@ -340,3 +340,56 @@ readLocation();
 render();
 request('./featured.json').then(r=>{if(sequence===0){report=r;render()}}).catch(()=>{if(sequence===0){error='Enter a repository URL to begin.';render()}});
 
+
+function installCursorCat(){
+  const motion=window.matchMedia?.('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
+  if(!motion)return;
+  const cat=document.createElement('div');
+  cat.className='cursorCat';
+  cat.hidden=true;
+  cat.setAttribute('aria-hidden','true');
+  cat.innerHTML=`<svg viewBox="0 0 32 24" width="32" height="24" shape-rendering="crispEdges" focusable="false">
+    <g fill="#fff" stroke="#161616" stroke-width="1.5" stroke-linejoin="round">
+      <path d="M9 17H5v-2H3v-4H1V7h3v4h2v3h4z"/>
+      <path class="paw far" d="M12 16h3v6h-4v-2h1zm11 0h3v6h-4v-2h1z"/>
+      <path d="M7 18v-5h2v-2h8V3h2l3 3h3l3-3h1v8h2v4h-3v2h-5v2h-3v3h-4v-3h-5v3H7z"/>
+    </g><path fill="#171717" d="M25 9h2v2h-2zm4 3h2v1h-2z"/></svg>`;
+  let x=0,y=0,targetX=0,targetY=0,frame=0,last=0;
+  function hide(){
+    cancelAnimationFrame(frame);frame=0;last=0;cat.hidden=true;
+    cat.classList.remove('trotting');
+  }
+  function follow(now:number){
+    const dx=targetX-x,dy=targetY-y;
+    const blend=1-Math.exp(-Math.min(64,now-last)/72);
+    last=now;
+    const moving=Math.hypot(dx,dy)>0.65;
+    x=moving?x+dx*blend:targetX;y=moving?y+dy*blend:targetY;
+    if(Math.abs(dx)>2)cat.style.setProperty('--facing',dx<0?'-1':'1');
+    cat.style.transform=`translate3d(${Math.round(x)}px,${Math.round(y)}px,0)`;
+    cat.classList.toggle('trotting',moving);
+    frame=moving?requestAnimationFrame(follow):0;
+  }
+  function move(event:PointerEvent){
+    if(event.pointerType!=='mouse'){hide();return}
+    targetX=event.clientX+18+32<=innerWidth?event.clientX+18:Math.max(0,event.clientX-50);
+    targetY=event.clientY+16+24<=innerHeight?event.clientY+16:Math.max(0,event.clientY-40);
+    if(cat.hidden){x=targetX;y=targetY;cat.hidden=false}
+    if(!frame){last=performance.now();frame=requestAnimationFrame(follow)}
+  }
+  function sync(){
+    if(motion!.matches){
+      document.body.append(cat);
+      document.addEventListener('pointermove',move,{passive:true});
+    }else{
+      document.removeEventListener('pointermove',move);
+      hide();cat.remove();
+    }
+  }
+  document.documentElement.addEventListener('pointerleave',hide);
+  window.addEventListener('blur',hide);
+  document.addEventListener('visibilitychange',hide);
+  motion.addEventListener('change',sync);
+  sync();
+}
+installCursorCat();
