@@ -85,19 +85,28 @@ async def embeddings(client, inputs):
         raise Upstream(502, "The AI provider returned incomplete search data.") from exc
 
 
-async def explain(client, pool, report: Report, path: str, question: str):
-    if not pool or not os.getenv("OPENAI_API_KEY"):
-        raise Upstream(503, "Connect PostgreSQL with pgvector and set OPENAI_API_KEY to enable code explanations.")
+def indexed_entry(report: Report, path: str):
     entry = next((f for f in report.files if f.path == path and f.type == "blob"), None)
     if not entry or not path.lower().endswith(EXTENSIONS) or not 0 < entry.size <= 60000:
         raise Upstream(422, "Select a supported text file under 60 KB from the analyzed revision.")
-    async def read_source():
-        blob = await github(client, report.full_name + "/git/blobs/" + entry.sha)
-        try:
-            return base64.b64decode(blob["content"]).decode("utf-8")
-        except (UnicodeError, ValueError):
-            raise Upstream(422, "Select a UTF-8 text file.")
-    return await explain_revision(client, pool, report.full_name, report.head, path, question, read_source)
+    return entry
+
+
+async def read_indexed(client, report: Report, path: str):
+    entry = indexed_entry(report, path)
+    blob = await github(client, report.full_name + "/git/blobs/" + entry.sha)
+    try:
+        return base64.b64decode(blob["content"]).decode("utf-8")
+    except (UnicodeError, ValueError):
+        raise Upstream(422, "Select a UTF-8 text file.")
+
+
+async def explain(client, pool, report: Report, path: str, question: str):
+    if not pool or not os.getenv("OPENAI_API_KEY"):
+        raise Upstream(503, "Connect PostgreSQL with pgvector and set OPENAI_API_KEY to enable code explanations.")
+    indexed_entry(report, path)
+    return await explain_revision(client, pool, report.full_name, report.head, path, question,
+                                  lambda: read_indexed(client, report, path))
 
 
 def requested_lines(question):
@@ -183,12 +192,57 @@ async def semantic_excerpts(client, pool, slug, revision, path, question, read_s
         return await retrieve_excerpts(conn, scope, vector)
 
 
+def named_symbol(question):
+    """Prefer explicit identifiers over fuzzy matches for named code questions."""
+    prompt = question.split("Selected source excerpt:", 1)[0]
+    token = re.search(r"`([a-zA-Z_$][\w$]{1,79})`|\b([A-Za-z_$][\w$]{1,79})\(\)", prompt)
+    if token:
+        return token[1] or token[2]
+    words = re.findall(r"\b[a-zA-Z][\w$]{2,79}\b", prompt)
+    return next((w for w in words if "_" in w or re.search(r"[a-z][A-Z]", w)), None)
+
+
+def symbol_excerpts(source, symbol):
+    lines = source.replace("\r\n", "\n").removesuffix("\n").split("\n")
+    literal = re.escape(symbol)
+    matcher = re.compile(r"(?<![\w$])" + literal + r"(?![\w$])")
+    declaration = re.compile(r"\b(?:def|class|function|const|let|fn|func|type|interface|var)\s+" + literal + r"(?![\w$])")
+    hits = [i for i, line in enumerate(lines) if matcher.search(line)
+            and not line.lstrip().startswith(("#", "//", "/*", "*"))]
+    rows = []
+    for i in sorted(hits, key=lambda n: not declaration.search(lines[n])):
+        if any(a <= i+1 <= b for a, b, _ in rows):
+            continue
+        start = max(0, i - 2)
+        end = min(len(lines), i + (35 if declaration.search(lines[i]) else 8))
+        while end > i+1 and len("\n".join(lines[start:end])) > 2400:
+            end -= 1
+        while start < i and len("\n".join(lines[start:end])) > 2400:
+            start += 1
+        text = "\n".join(lines[start:end])
+        if len(text) <= 2400:
+            rows.append((start+1, end, text))
+        if len(rows) == 4:
+            break
+    return rows
+
+
 async def explain_revision(client, pool, slug, revision, path, question, read_source):
     focus = requested_lines(question)
     overview = re.search(r"\b(?:what does this file do|main responsibility|summari[sz]e this file|explain this file)\b",
                          question, re.I)
-    if focus or overview:
+    symbol = named_symbol(question)
+    if focus:
         rows = direct_excerpts(await read_source(), focus)
+    elif symbol or overview:
+        source = await read_source()
+        rows = symbol_excerpts(source, symbol) if symbol else []
+        if not rows and overview:
+            rows = direct_excerpts(source, None)
+        if not rows:
+            async def reuse():
+                return source
+            rows = await semantic_excerpts(client, pool, slug, revision, path, question, reuse)
     else:
         rows = await semantic_excerpts(client, pool, slug, revision, path, question, read_source)
     if not rows:

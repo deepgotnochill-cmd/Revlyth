@@ -255,3 +255,68 @@ test('an installed browser model can recover a hosted rate limit, manual source 
   assert.match(app.root.innerHTML,/Source review · no AI/);
   assert.equal(ai,1);assert.equal(cloud,1);
 });
+
+test('overview opens the investigation desk without sending a model request',async()=>{
+  const app=await openDashboard('#overview');
+  assert.match(app.root.innerHTML,/data-view="spark">[^]*?Ask Revlyth/);
+  app.click({view:'spark'});
+  assert.equal(app.location.hash,'spark');
+  assert.match(app.root.innerHTML,/Trace across files/);
+});
+
+test('cross-file requests send pinned ranges, verify excerpts, and cache by file selection',async()=>{
+  const files=new Map([
+    ['.eslintrc.js',"const rules = require('./.prettierrc.js');\nmodule.exports = rules;\n".padEnd(20934)],
+    ['.prettierrc.js','const rules = {};\nmodule.exports = rules;\n'.padEnd(1044)]
+  ]);
+  let calls=0,reads=0;
+  const app=await openDashboard('#spark',async (url,init)=>{
+    if(url!=='/api/explain'){
+      const path=url.split('/contents/')[1].split('?')[0];
+      const text=files.get(path);reads++;
+      return Response.json({path,type:'file',encoding:'base64',size:text.length,content:Buffer.from(text).toString('base64')});
+    }
+    calls++;
+    const body=JSON.parse(init.body);
+    assert.equal(body.revision,'33e52451f2ab39e0a4d186256b2b4d55277e6041');
+    assert.equal(body.path,'.eslintrc.js');
+    if(!body.spans)return Response.json({answer:'Single file',sources:[{path:body.path,start:2,end:2,excerpt:'module.exports = rules;'}]});
+    assert.equal(new Set(body.spans.map(s=>s.path)).size,2);
+    assert.equal(body.spans.some(s=>'excerpt' in s),false);
+    const sources=body.spans.map(s=>({...s,excerpt:files.get(s.path).split('\n').slice(s.start-1,s.end).join('\n')}));
+    if(body.question==='Wrong file?')sources[1].excerpt='tampered';
+    return Response.json({answer:'Uses rules [1] ['+sources.length+']',sources});
+  });
+  app.events.change({target:{id:'attachFile',value:'.prettierrc.js'}});
+  await ask(app,'Where are the rules defined?');
+  assert.match(app.root.innerHTML,/data-ref="1"/);
+  assert.match(app.root.innerHTML,/AI answer/);
+  await ask(app,'Where are the rules defined?');
+  assert.equal(calls,1);
+  await ask(app,'Wrong file?');
+  assert.match(app.root.innerHTML,/did not match the selected excerpts/);
+  assert.doesNotMatch(app.root.innerHTML,/tampered/);
+  assert.equal(reads,2);
+  app.click({detach:'.prettierrc.js'});
+  await ask(app,'Where are the rules defined?');
+  assert.equal(calls,3);
+  assert.match(app.root.innerHTML,/Single file/);
+});
+
+test('changing files during a trace discards delayed reads before any AI request',async()=>{
+  const pending=Promise.withResolvers();
+  let calls=0;
+  const app=await openDashboard('#spark',async url=>{
+    if(url==='/api/explain'){calls++;return Response.json({})}
+    if(url.includes('.eslintrc.js'))return eslintFile();
+    return pending.promise;
+  });
+  app.events.change({target:{id:'attachFile',value:'.prettierrc.js'}});
+  const task=ask(app);
+  app.events.change({target:{id:'source',value:'ReactVersions.js'}});
+  pending.resolve(Response.json({path:'.prettierrc.js',type:'file',encoding:'base64',size:1044,
+    content:Buffer.from('module.exports = {};'.padEnd(1044)).toString('base64')}));
+  await task;
+  assert.equal(calls,0);
+  assert.doesNotMatch(app.root.innerHTML,/class="traceFile"|class="traceAnswer"|Checking source/);
+});

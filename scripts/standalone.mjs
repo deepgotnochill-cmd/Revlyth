@@ -1,12 +1,12 @@
 // Produce a portable copy of the static frontend for local review.
 import {readFile,writeFile} from 'node:fs/promises';
-const [page,css,model,dashboard,snapshot,portrait]=await Promise.all([
+const [page,css,model,trace,dashboard,snapshot,portrait]=await Promise.all([
   readFile('out/index.html','utf8'),readFile('public/dashboard.css','utf8'),
-  readFile('public/model.js','utf8'),readFile('public/dashboard.js','utf8'),
+  readFile('public/model.js','utf8'),readFile('public/trace.js','utf8'),readFile('public/dashboard.js','utf8'),
   readFile('public/featured.json','utf8'),readFile('public/deep.jpg')
 ]);
-const js=model.replace(/^export /gm,'')+'\nconst h=safe;\n'+dashboard
-  .replace(/^import[^;]+;/m,'')
+const js=(model+'\n'+trace).replace(/^export /gm,'')+'\nconst h=safe;\n'+dashboard
+  .replace(/^import[^;]+;/gm,'')
   .replace("request('./featured.json')","Promise.resolve("+snapshot+")")
   .replaceAll('./deep.jpg','data:image/jpeg;base64,'+portrait.toString('base64'));
 let embeddedCss=css;

@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, Response
 from psycopg import AsyncConnection
 
+from api.trace import explain_trace, validate_scope
 from api.rag import EXTENSIONS, explain_revision
 from api.analyzer import Upstream, repository
 from api.main import Explanation, Question, app as api, ai_slots, lifespan as api_lifespan
@@ -73,6 +74,8 @@ async def public_explanation(query: Question, request: Request):
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     path = query.path
+    if query.spans:
+        validate_scope(path, query.spans)
     if (any(part in {"", ".", ".."} for part in path.split("/"))
             or not path.lower().endswith(EXTENSIONS)):
         raise HTTPException(422, "Select a supported source file.")
@@ -93,7 +96,7 @@ async def public_explanation(query: Question, request: Request):
         if await result.fetchone() is None:
             raise HTTPException(429, "The shared daily AI limit has been reached. Try after midnight UTC.")
 
-    async def read_source():
+    async def read_source(path=path):
         url = f"https://raw.githubusercontent.com/{slug}/{query.revision}/{quote(path, safe='/')}"
         async with api.state.client.stream("GET", url) as response:
             if response.status_code != 200:
@@ -110,6 +113,9 @@ async def public_explanation(query: Question, request: Request):
             raise Upstream(422, "Select a UTF-8 text file.")
 
     async with ai_slots:
+        if query.spans:
+            return await explain_trace(api.state.client, slug, query.revision, path, query.question,
+                                       query.spans, read_source)
         return await explain_revision(api.state.client, api.state.pool, slug, query.revision,
                                       path, query.question, read_source)
 

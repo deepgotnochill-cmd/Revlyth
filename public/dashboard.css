@@ -318,3 +318,28 @@ header{background:#141414}.topbrand{font-size:13px;color:#c9c9c9;border:1px soli
 }
 
 .mapTrack i { background:#397f99 }
+
+.tracePanel {background:#121212;border:1px solid #323232;border-radius:12px;padding:15px 16px;display:grid;gap:11px;min-width:0}
+.traceHeader,.traceTools,.traceFile,.traceMatch {display:flex;align-items:center;gap:10px;justify-content:space-between;min-width:0}
+.traceHeader strong {display:flex;gap:8px;align-items:center;font-size:14px}
+.tracePanel small,.traceAnswer small {color:#aaa;font-size:12px;line-height:1.5}
+.traceTools select {min-width:0;flex:1;padding:9px;font-size:13px}
+.traceTools .inspect,.traceFile .inspect {flex:none;margin:0}
+.traceFile code,.traceMatch {overflow-wrap:anywhere;font-size:13px;white-space:normal;text-align:left}
+.traceMatch {justify-content:flex-start;color:#eee;padding:9px;background:#1b1b1b;border:1px solid #333;border-radius:8px}
+.traceMatch span {color:#aaa;font:12px monospace}
+.traceMatch b {margin-left:auto}
+.traceAnswer {font-size:15px;line-height:1.72;white-space:pre-wrap;overflow-wrap:anywhere;padding:18px;border-left:2px solid #aaa;background:#101010;margin:16px 0 22px}
+.refJump {display:inline-block;border:1px solid #484848;border-radius:6px;font:12px monospace;background:#272727;color:#eee;padding:3px 6px}
+.traceMatch:hover,.refJump:hover {border-color:#ccc;background:#333}
+.tracePanel button:disabled {opacity:.5;cursor:default}
+@media(max-width:520px){.traceTools{flex-direction:column;align-items:stretch}.traceTools select{flex:auto}.traceHeader{flex-wrap:wrap}.tracePanel{padding:12px}}
+
+.editTrace {margin:12px 0;border-bottom:1px solid #343434;padding:0 0 12px}
+.editTrace summary {cursor:pointer;font-size:14px}
+.editTrace[open] summary {margin-bottom:14px}
+.citation {scroll-margin-top:100px;overflow-wrap:anywhere}
+.citation .lineNo {display:inline-block;min-width:4ch;text-align:right;user-select:none;color:#aaa}
+
+.repohead .openDesk {margin:8px 0 0;min-height:36px;padding:8px 13px;font-size:13px;white-space:nowrap}
+@media(max-width:540px){.repohead{flex-wrap:wrap}.repohead .stamp{flex-wrap:wrap;flex-direction:row;gap:9px;align-items:center}.repohead .openDesk{margin:0}}

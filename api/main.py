@@ -11,7 +11,8 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from .analyzer import Report, Upstream, analyze, repository
-from .rag import explain
+from .rag import explain, read_indexed
+from .trace import Span, explain_trace, validate_scope
 
 
 @asynccontextmanager
@@ -43,6 +44,7 @@ class Query(BaseModel):
 
 
 class Question(Query):
+    spans: list[Span] = Field(default_factory=list, max_length=6)
     path: str = Field(min_length=1, max_length=1024)
     question: str = Field(min_length=3, max_length=1200)
     revision: str = Field(pattern=r"^[0-9a-f]{40}$")
@@ -101,6 +103,8 @@ async def inspect_repository(query: Query):
 
 @app.post("/explain", response_model=Explanation)
 async def explain_file(query: Question, request: Request):
+    if query.spans:
+        validate_scope(query.path, query.spans)
     if not app.state.pool or not os.getenv("OPENAI_API_KEY"):
         raise Upstream(503, "Set up the AI provider and vector database to enable code explanations.")
     now = monotonic()
@@ -113,5 +117,8 @@ async def explain_file(query: Question, request: Request):
         report = await get_report(query.url)
         if report.head != query.revision:
             raise Upstream(409, "The default branch changed. Analyze the repository again.")
+        if query.spans:
+            return await explain_trace(app.state.client, report.full_name, report.head, query.path, query.question,
+                                       query.spans, lambda path: read_indexed(app.state.client, report, path))
         return await explain(app.state.client, app.state.pool, report, query.path, query.question)
 

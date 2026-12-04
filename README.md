@@ -63,6 +63,16 @@ The first screen shows a dated React repository snapshot. Its commit page and ro
 
 The renderer and analysis functions live in `src/`. The Next.js page loads their browser modules. `scripts/assets.mjs` uses Node’s TypeScript erasure to prepare those modules. The optional dependency-free static build ships the same screens and integrations.
 
+## Trace a question across files
+
+Open the Investigation desk, choose the primary file, then use **Find imports** to suggest related files. You can also add a test or another file directly. Select up to two related files and ask a question such as “Where does the value passed to parseInput come from?” The desk can trace the flow, check assumptions or propose an integration test. Select a numbered reference to open its exact excerpt and follow the link to the pinned GitHub revision. Follow-ups restore the files and include a short, editable summary of the preceding exchange. Export the notes as Markdown before switching the primary file.
+
+Import suggestions use literal relative JavaScript, TypeScript and Python references. This is a text search, so dynamic imports, aliases and ambiguous paths may be missed. When the static snapshot is incomplete, **Find imports** can request that commit's tree from GitHub. Only matched, eligible files become suggestions. A symbol appearing in two files is a lead to inspect, not proof of a runtime call.
+
+For multi-file questions the browser ranks at most six excerpts by imports, shared identifiers, named symbols and the question. An explicit line range targets the primary file. The hosted API receives the revision, question and spans, then reads those paths again at that revision. It sends up to 12,000 source characters in one chat request before any bounded retry. Every returned point must reference an excerpt and all files must be covered. The browser compares the returned excerpts with its own copy. If verification fails or the model is unavailable, an eligible device model or a labeled source comparison can still show the evidence. Matching citations cannot prove the interpretation is correct.
+
+For single-file questions, try a backtick-quoted identifier or a call like `parseInput()`. Exact matches prioritize the declaration and nearby uses before semantic retrieval. This works without embedding a new file when the identifier is found.
+
 ## Evidence and limits
 
 - Repository counts and language totals reflect GitHub at retrieval time. Open items include open issues and pull requests. Watchers means subscribers.

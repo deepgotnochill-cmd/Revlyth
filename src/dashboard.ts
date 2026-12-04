@@ -1,7 +1,8 @@
 import {safe as h,slug,loadRepo,request,signals,buckets,reviewable,readIndexedFile,declaredChecks,sourceReview,deviceStatus,prepareDevice,deviceReview,deviceEvidence} from './model.ts';
-import type {Report} from './model.ts';
+import {importLinks,traceEvidence,verifyTrace} from './trace.ts';
+import type {Report,Entry} from './model.ts';
 type SourceRef = {path:string; start:number; end:number; excerpt:string};
-type Review = {origin?:string; requestKey?:string; prompt:string; original:string; draft:string; sources:SourceRef[]};
+type Review = {context?:string[]; origin?:string; requestKey?:string; prompt:string; original:string; draft:string; sources:SourceRef[]};
 
 const root=document.querySelector<HTMLElement>('#devlens')!;
 const api=(root.dataset.api||'').replace(/\/$/,'');
@@ -62,7 +63,7 @@ function hero(){return `<section class="hero launch"><div class="heroContent">
   <p>A field guide to public code. Trace a change from its commit to the lines behind it.</p>
   <form id="analyze" aria-busy="${busy}"><label class="urlfield">${ic('github',19)}<input id="repo" type="text" aria-label="Public GitHub repository URL" placeholder="https://github.com/owner/repository" required maxlength="300" value="${h(query)}"></label><button class="primary" ${busy?'disabled':''}>${ic('scan',17)}${busy?'Analyzing…':'Analyze'}</button></form>
   <div class="samples"><span>Try a repo</span>${['pallets/flask','deepgotnochill-cmd/cpp-practice'].map(n=>`<button data-sample="${n}" ${busy?'disabled':''}>${n}</button>`).join('')}</div></div><div class="mastFoot"><span>Repository intelligence</span><button data-view="person">Deep Datta Chaudhury ↗</button></div></section>${launchEvidence()}<nav class="journeys" aria-label="Explore this report"><button data-view="activity">${ic('activity')}<b>Trace activity</b><small>See when the code changed</small></button><button data-view="folder">${ic('folder')}<b>Explore files</b><small>Map folders and inspect tooling</small></button><button data-view="insight">${ic('insight')}<b>Plan improvements</b><small>Prepare a source-based review</small></button></nav>`}
-function head(){return report?`<div class="repohead"><div><div class="repoTitle"><span class="repoicon">${ic('github',21)}</span><h2>${h(report.full_name.split('/')[0])}<i> / </i><strong>${h(report.full_name.split('/')[1])}</strong></h2><span class="badge">Public</span></div><p>${h(report.description)}</p><div class="revision">${ic('branch',14)}<span>${h(report.default_branch)}</span>${report.head ? `<a href="${h(report.url)}/commit/${h(report.head)}" target="_blank" rel="noreferrer" aria-label="View analyzed commit ${h(report.head)}">${h(report.head.slice(0,7))} ${ic('link',12)}</a>` : ''}</div></div><div class="stamp"><span class="badge source">${ic('time',13)} ${featured?'Saved snapshot':'Analyzed'}</span><small>${date(report.analyzed_at)} UTC</small></div></div>`:''}
+function head(){return report?`<div class="repohead"><div><div class="repoTitle"><span class="repoicon">${ic('github',21)}</span><h2>${h(report.full_name.split('/')[0])}<i> / </i><strong>${h(report.full_name.split('/')[1])}</strong></h2><span class="badge">Public</span></div><p>${h(report.description)}</p><div class="revision">${ic('branch',14)}<span>${h(report.default_branch)}</span>${report.head ? `<a href="${h(report.url)}/commit/${h(report.head)}" target="_blank" rel="noreferrer" aria-label="View analyzed commit ${h(report.head)}">${h(report.head.slice(0,7))} ${ic('link',12)}</a>` : ''}</div></div><div class="stamp"><span class="badge source">${ic('time',13)} ${featured?'Saved snapshot':'Analyzed'}</span><small>${date(report.analyzed_at)} UTC</small>${view==='overview' && report.files.some(reviewable)?`<button class="primary openDesk" data-view="spark">${ic('spark',15)} Ask Revlyth</button>`:''}</div></div>`:''}
 function stats(r:Report){return `<div class="stats">${[['star','Stars',r.stars,'gold'],['branch','Forks',r.forks,'purple'],['issue','Open items',r.open_items,'green'],['eye','Watchers',r.watchers,'blue']].map(([key,label,val,color])=>`<article class="stat"><div><span class="metricicon ${color}">${ic(String(key),17)}</span><span>${label}</span></div><b title="${Number(val).toLocaleString()}">${compact(Number(val))}</b></article>`).join('')}</div>`}
 function activity(r:Report){
  const data=buckets(r.commits,new Date(r.analyzed_at),days),max=Math.max(1,...data.map(d=>d.count)),x=(i:number)=>36+i*458/(data.length-1),y=(n:number)=>115-90*n/max;
@@ -152,6 +153,78 @@ function deviceControl(){
   if(device==='downloading')return '<small>Preparing on-device AI…</small>';
   return '';
 }
+let attached:string[]=[],suggestions:{path:string;line:number}[]=[],extras:Entry[]=[];
+let scanNote='',scanning=false;
+const pinned=new Map<string,string[]>();
+const tracePrompt='How do these files work together? Trace the shared symbols and explain any missing link.';
+function setContext(paths:string[]){
+  if(aiBusy || paths.length>2)return;
+  attached=paths;answer='';
+  if(paths.length && !question.trim())question=tracePrompt;
+  if(!paths.length && tracePrompts.some(p=>p[1]===question))question='';
+  render();
+}
+const tracePrompts=[
+  ['Trace the flow',tracePrompt],
+  ['Check assumptions','What does one file expect from another? Separate confirmed behavior from assumptions and cite both sides.'],
+  ['Plan an integration test','Propose a focused integration test across these files. Identify the setup, input, expected result and any missing evidence.']
+];
+function contextPanel(r:Report){
+  const available=[...extras,...r.files.filter(reviewable)].filter(f=>f.path!==selected&&!attached.includes(f.path));
+  const locked=aiBusy||attached.length>=2?'disabled':'';
+  return `<section class="tracePanel" aria-label="Related files">
+    <div class="traceHeader"><strong>${ic('code',16)} Trace across files</strong><small>${1+attached.length} / 3 files</small></div>
+    ${attached.map(path=>`<div class="traceFile"><code>${h(path)}</code><button type="button" class="inspect" data-detach="${h(path)}" aria-label="Remove ${h(path)}" ${aiBusy?'disabled':''}>Remove</button></div>`).join('')}
+    <div class="traceTools">
+      <select aria-label="Add a related file" id="attachFile" ${locked}><option value="">${attached.length===2?'File limit reached':'+ Add a related file'}</option>${available.map(f=>`<option value="${h(f.path)}">${h(f.path)}</option>`).join('')}</select>
+      <button type="button" class="inspect" data-scan ${locked} ${scanning?'disabled':''}>${scanning?'Reading imports…':'Find imports'}</button>
+    </div>
+    <small role="status">${h(suggestions.length && suggestions.every(s=>attached.includes(s.path))?'All matching imports have been added.':scanNote||'Follow a local import or compare the code with a test at this revision.')}</small>
+    ${suggestions.filter(s=>!attached.includes(s.path)).map(m=>`<button type="button" class="traceMatch" data-attach="${h(m.path)}" ${locked}><span>L${m.line}</span> ${h(m.path)} <b>+</b></button>`).join('')}
+  </section>`;
+}
+async function scanImports(r:Report){
+  if(scanning || aiBusy)return;
+  const path=selected,token=readToken;
+  scanning=true;scanNote='';render();
+  try{
+    const content=lines||pinned.get(path)||await readIndexedFile(r,path);
+    if(token!==readToken)return;
+    lines=content;
+    const candidates=r.files.filter(reviewable);
+    let partial=r.truncated;
+    if(partial && !api){
+      try{
+        const result=await request('https://api.github.com/repos/'+slug(r.url)+'/git/trees/'+r.head+'?recursive=1');
+        if(token!==readToken)return;
+        if(!Array.isArray(result.tree))throw Error();
+        const indexed=new Set(candidates.map(f=>f.path));
+        for(const entry of result.tree){
+          if(typeof entry?.path==='string' && !indexed.has(entry.path) && reviewable(entry) && /^[0-9a-f]{40}$/i.test(entry.sha)){
+            candidates.push(entry);indexed.add(entry.path);
+          }
+        }
+        partial=Boolean(result.truncated);
+      }catch{partial=true}
+    }
+    if(token!==readToken)return;
+    suggestions=importLinks({path,lines:content},new Set(candidates.map(f=>f.path)));
+    const known=new Set([...r.files,...extras].map(f=>f.path));
+    for(const suggestion of suggestions){
+      if(!known.has(suggestion.path))extras.push(candidates.find(f=>f.path===suggestion.path)!);
+    }
+    scanNote=(suggestions.length?'Choose a matching import below.':'No unambiguous relative imports found.')+(partial?' Only part of the file tree is available.':'');
+  }catch{if(token===readToken)scanNote='Could not read the pinned file. Try again or add a file manually.'}
+  finally{if(token===readToken){scanning=false;render()}}
+}
+function traceSummary(item:Review){
+  if(!item.context?.length)return '';
+  const html=h(item.original).replace(/\[(\d+)\]/g,(match,id)=>{
+    const ref=item.sources[Number(id)-1];
+    return ref?`<button type="button" class="refJump" data-ref="${id}" title="${h(ref.path)} · L${ref.start}">${match}</button>`:match;
+  });
+  return `<div class="traceAnswer"><small>${item.context.length+1} files · ${item.sources.length} excerpts · Select a number to inspect its source</small>${html}</div>`;
+}
 function reviewResult(r:Report){
   const item=reviews[activeReview];
   if(!item)return '';
@@ -160,14 +233,17 @@ function reviewResult(r:Report){
       ${reviews.length>1?`<label>Review <select id="history">${reviews.map((_,i)=>`<option value="${i}" ${i===activeReview?'selected':''}>${reviews.length-i} of ${reviews.length}</option>`).join('')}</select></label>`:''}
     </div>
     <p class="asked">${h(item.prompt)}</p>
-    <label>Edit your notes<textarea id="draft" rows="7">${h(item.draft)}</textarea></label>
+    ${traceSummary(item)}
+    ${item.context?.length?'<details class="editTrace"><summary>Edit your notes</summary>':''}
+    <label>${item.context?.length?'Markdown draft':'Edit your notes'}<textarea id="draft" rows="7">${h(item.draft)}</textarea></label>
+    ${item.context?.length?'</details>':''}
     <div class="noteActions">
       <button class="inspect" data-restore>${item.original?'Restore original':'Clear note'}</button>
-      <button class="inspect" data-follow>Ask a follow-up</button>
+      <button class="inspect" data-follow ${aiBusy?'disabled':''}>Ask a follow-up</button>
       <button class="primary" data-save-note>Save Markdown</button>
     </div>
     <small>Edits stay in this tab for this file. Save a copy before changing files.</small>
-    ${item.sources.map(source=>`<details class="citation"><summary>${h(source.path)} · lines ${source.start}–${source.end}</summary><pre>${h(source.excerpt)}</pre><a href="${srcLink(r,source.path)}#L${source.start}-L${source.end}" target="_blank" rel="noreferrer">View cited lines on GitHub ${ic('link',13)}</a></details>`).join('')}
+    ${item.sources.map((source,i)=>`<details id="ref-${i+1}" class="citation"><summary>[${i+1}] ${h(source.path)} · lines ${source.start}–${source.end}</summary><pre>${source.excerpt.split('\n').map((row,n)=>`<span class="lineNo">${source.start+n}</span>  ${h(row)}`).join('\n')}</pre><a href="${srcLink(r,source.path)}#L${source.start}-L${source.end}" target="_blank" rel="noreferrer">View cited lines on GitHub ${ic('link',13)}</a></details>`).join('')}
   </article>`;
 }
 function saveMarkdown(text:string, filename:string){
@@ -185,6 +261,7 @@ const reviewPrompts = [
 let lines:string[]|null=null, readerError='', reading=false, line=1, findText='', noMatch=false, readToken=0;
 function selectSource(path:string){
  reviews.length=0;activeReview=0;
+ attached=[];extras=[];suggestions=[];scanNote='';scanning=false;pinned.clear();
  selected=path; question=''; answer=''; aiBusy=false; aiToken++;
  lines=null; readerError=''; reading=false; line=1; findText=''; noMatch=false; readToken++;
 }
@@ -221,10 +298,10 @@ function ai(r:Report){
      <h3>${ic('spark')} Investigate a file</h3>
      <div class="fileChoice">
        <label>Source file<select id="source">${files.map(f=>`<option ${f.path===selected?'selected':''}>${h(f.path)}</option>`).join('')}</select></label>
-       </div>${file?reader(r):''}<form id="explain" aria-busy="${aiBusy}"><label>Your question<textarea id="question" maxlength="1200" minlength="3" required placeholder="Which lines should I understand first?">${h(question)}</textarea></label>
-       <div class="promptChoices" role="group" aria-label="Suggested questions">${reviewPrompts.map(([label],i)=>`<button type="button" data-prompt="${i}">${h(label)}</button>`).join('')}</div>
+       </div>${file?contextPanel(r)+reader(r):''}<form id="explain" aria-busy="${aiBusy}"><label>Your question<textarea id="question" maxlength="1200" minlength="3" required placeholder="Which lines should I understand first?">${h(question)}</textarea></label>
+       <div class="promptChoices" role="group" aria-label="Suggested questions">${(attached.length?tracePrompts:reviewPrompts).map(([label],i)=>`<button type="button" data-prompt="${i}">${h(label)}</button>`).join('')}</div>
        <div class="answerTools"><label>Answer style<select id="styleChoice">${responseStyles.map(([label],i)=>`<option value="${i}" ${i===styleIndex?'selected':''}>${label}</option>`).join('')}</select></label>
-       <button class="primary" ${!file||aiBusy?'disabled':''}>${ic('spark')} ${aiBusy?'Checking source…':explainApi?'Explain code':'Review source'}</button></div>
+       <button class="primary" ${!file||aiBusy?'disabled':''}>${ic('spark')} ${aiBusy?'Checking source…':explainApi?(attached.length?'Trace files':'Explain code'):'Review source'}</button></div>
        ${explainApi&&file?`<div class="noteActions"><button class="inspect" type="submit" value="source" ${aiBusy?'disabled':''}>Review source without AI</button></div>`:''}
        <div class="noteActions" id="deviceControl">${aiBusy?'':deviceControl()}</div>
      </form>
@@ -298,6 +375,16 @@ root.addEventListener('keydown',e=>{
  }
 });
 root.addEventListener('click',async e=>{const t=(e.target as Element).closest<HTMLElement>('button');if(!t)return;
+ if(t.hasAttribute('data-scan') && report){await scanImports(report);return}
+ if(t.dataset.attach && suggestions.some(s=>s.path===t.dataset.attach) && !attached.includes(t.dataset.attach)){
+   setContext([...attached,t.dataset.attach]);return;
+ }
+ if(t.dataset.detach){setContext(attached.filter(f=>f!==t.dataset.detach));return}
+ if(t.dataset.ref){
+   const details=root.querySelector<HTMLDetailsElement>('#ref-'+Number(t.dataset.ref));
+   if(details){details.open=true;details.querySelector('summary')?.focus();details.scrollIntoView({block:'center'})}
+   return;
+ }
  if(t.hasAttribute('data-download-model') && device==='downloadable'){
    device='downloading';
    const pending=prepareDevice();
@@ -311,8 +398,8 @@ root.addEventListener('click',async e=>{const t=(e.target as Element).closest<HT
    selectSource(t.dataset.investigate);navigate('spark');return;
  }
  if(t.hasAttribute('data-read') && report && !reading){
-   const token=++readToken; reading=true;readerError='';render();
-   try{const data=await readIndexedFile(report,selected);if(token===readToken)lines=data}
+   const token=++readToken; scanning=false; reading=true;readerError='';render();
+   try{const data=pinned.get(selected)||await readIndexedFile(report,selected);if(token===readToken)lines=data}
    catch(err){if(token===readToken)readerError=(err as Error).message}
    finally{if(token===readToken){reading=false;render();if(view==='spark')root.querySelector<HTMLElement>('#literal, [data-read]')?.focus()}}
    return;
@@ -345,16 +432,26 @@ root.addEventListener('click',async e=>{const t=(e.target as Element).closest<HT
  }
  const item=reviews[activeReview];
  if(item && report && t.hasAttribute('data-save-note')){
-   const citations=item.sources.map(ref=>`- [${ref.path} lines ${ref.start}–${ref.end}](${srcLink(report!,ref.path).replaceAll('&amp;','&')}#L${ref.start}-L${ref.end})`);
+   const citations=item.sources.map((ref,i)=>`- [${i+1}] [${ref.path} lines ${ref.start}–${ref.end}](${srcLink(report!,ref.path).replaceAll('&amp;','&')}#L${ref.start}-L${ref.end})`);
    const text=[`# ${report.full_name} · ${selected}`,report.head,item.origin||'Personal notes',item.prompt,item.draft,'## Sources',citations.join('\n')].join('\n\n');
    saveMarkdown(text,report.full_name.replace('/','-')+'-notes.md');return;
  }
  if(item && t.hasAttribute('data-restore')){
    item.draft=item.original;
    const field=root.querySelector<HTMLTextAreaElement>('#draft')!;
+   const panel=field.closest?.('details');
+   if(panel)panel.open=true;
    field.value=item.draft;field.focus();return;
  }
  if(item && t.hasAttribute('data-follow')){
+   if(aiBusy)return;
+   if(item.context?.length){
+     question=`Previous question: ${item.prompt.split('Follow-up: ').at(-1)?.slice(0,240)}\nPrevious answer (verify against source): ${item.original.slice(0,360)}\n\nFollow-up: `;
+     setContext([...item.context]);
+     const field=root.querySelector<HTMLTextAreaElement>('#question')!;
+     field.focus();field.setSelectionRange(question.length,question.length);return;
+   }
+   if(attached.length)setContext([]);
    const first=item.sources[0];
    const context=item.requestKey?item.original.slice(0,240):'';
    question=`About lines ${first.start}-${first.end}${context?', '+context:''}\n\nFollow-up: `;
@@ -364,7 +461,7 @@ root.addEventListener('click',async e=>{const t=(e.target as Element).closest<HT
  if(t.hasAttribute('data-dismiss')){closeMenu();return}
  if(t.hasAttribute('data-search')){focusSearch();return}
  if(t.dataset.prompt!==undefined){
-   const prompt=reviewPrompts[Number(t.dataset.prompt)];
+   const prompt=(attached.length?tracePrompts:reviewPrompts)[Number(t.dataset.prompt)];
    const field=root.querySelector<HTMLTextAreaElement>('#question');
    if(prompt && field){question=prompt[1];field.value=question;field.focus()}
    return;
@@ -376,6 +473,8 @@ root.addEventListener('click',async e=>{const t=(e.target as Element).closest<HT
 });
 root.addEventListener('input',e=>{const t=e.target as HTMLInputElement;if(t.id==='draft' && reviews[activeReview])reviews[activeReview].draft=t.value;if(t.id==='repo')query=t.value;if(t.id==='question')question=t.value;if(t.id==='filter'){fileSearch=t.value;if(report){const template=document.createElement('template');template.innerHTML=explorer(report);const rows=template.content.querySelector('#files');if(rows)root.querySelector('#files')?.replaceChildren(...Array.from(rows.childNodes))}}});
 root.addEventListener('change',e=>{const t=e.target as HTMLSelectElement;if(t.id==='styleChoice')styleIndex=Number(t.value);
+ if(t.id==='attachFile' && t.value && t.value!==selected && !attached.includes(t.value) &&
+    [...(report?.files||[]),...extras].some(f=>f.path===t.value && reviewable(f)))setContext([...attached,t.value]);
  if(t.id==='history'){activeReview=Number(t.value);answer='';render();root.querySelector<HTMLElement>('#history')?.focus()}
  if(t.id==='days'){days=Number(t.value);render()}if(t.id==='source'){selectSource(t.value);render();root.querySelector<HTMLElement>('#source')?.focus()}});
 let sequence=0;
@@ -415,7 +514,9 @@ root.addEventListener('submit',async e=>{
  }
  if(id==='explain' && report && selected && !aiBusy){
    const prompt=question.trim();
-   const style=responseStyles[styleIndex][1];
+   const style=attached.length && styleIndex===2
+     ? 'Trace execution in order, naming the functions and citing the relevant excerpts.'
+     : responseStyles[styleIndex][1];
    const message=style?prompt+'\n\n'+style:prompt;
    if(prompt.length<3 || message.length>1200){
      answer=`<p role="alert" class="notice">Enter between 3 and ${1200-(message.length-prompt.length)} characters for this style.</p>`;
@@ -423,7 +524,8 @@ root.addEventListener('submit',async e=>{
    }
    const method=(e.submitter as HTMLButtonElement|null)?.value;
    const localOnly=method==='source', useDevice=method==='device';
-   const key=(useDevice?'device:':'hosted:')+message;
+   const context=[...attached],suffix=JSON.stringify([context,message]);
+   const key=(useDevice?'device:':'hosted:')+suffix;
    const chosenStyle=responseStyles[styleIndex][0];
    const cached=localOnly?-1:reviews.findIndex(review=>review.requestKey===key);
    if(cached>=0){
@@ -434,12 +536,28 @@ root.addEventListener('submit',async e=>{
    aiBusy=true;answer='';render();
    try{
      let result,reason='',onDevice=false;
+     let trace:ReturnType<typeof traceEvidence>|undefined;
+     if(context.length){
+       answer='<p role="status">Reading the selected files at the pinned commit…</p>';render();
+       const snapshot={...current,files:[...current.files,...extras]};
+       const docs=await Promise.all([path,...context].map(async name=>({
+         path:name,lines:(name===path?lines:null)||pinned.get(name)||await readIndexedFile(snapshot,name)
+       })));
+       if(token!==aiToken)return;
+       for(const doc of docs){
+         if(pinned.size>=8)pinned.delete(pinned.keys().next().value!);
+         pinned.set(doc.path,doc.lines);
+       }
+       trace=traceEvidence(docs,prompt.split('Follow-up: ').at(-1)!);
+       answer=`<p role="status">Comparing ${trace.sources.length} excerpts from ${docs.length} files…</p>`;render();
+     }
      if(explainApi && !localOnly && !useDevice){
        try{
          result=await request(explainApi+'/explain',{
            method:'POST',headers:{'Content-Type':'application/json'},
-           body:JSON.stringify({url:current.url,revision:current.head,path,question:message})
+           body:JSON.stringify({url:current.url,revision:current.head,path,question:message,spans:trace?.sources.map(({path,start,end})=>({path,start,end}))})
          });
+         if(trace && !verifyTrace(result,trace.sources))reason='The hosted answer did not match the selected excerpts.';
        }catch(err){
          const error=err as Error & {status?:number};
          if(error.status && error.status!==429 && error.status<500)throw err;
@@ -447,7 +565,15 @@ root.addEventListener('submit',async e=>{
        }
      }else reason=localOnly?'AI skipped.':useDevice?'On-device review requested.':'Hosted AI is offline in this preview.';
      if(token!==aiToken)return;
-     if(reason){
+     if(reason && trace){
+       result=trace;
+       if(!localOnly && device==='available'){
+         const generated=await deviceReview(message,trace.sources).catch(()=>null);
+         if(token!==aiToken)return;
+         if(generated && verifyTrace(generated,trace.sources)){result=generated;onDevice=true}
+         else reason='The local model could not cite all selected files.';
+       }
+     }else if(reason){
        answer=`<p role="status">${h(reason)} Checking the pinned source…</p>`;render();
        try{
          const data=lines||await readIndexedFile(current,path);
@@ -471,13 +597,13 @@ root.addEventListener('submit',async e=>{
      }
      const sources:SourceRef[]=result?.sources;
      if(typeof result?.answer!=='string'||!result.answer.trim()||!Array.isArray(sources)||!sources.length||
-       !sources.every(s=>s?.path===path && Number.isSafeInteger(s.start) && Number.isSafeInteger(s.end) &&
+       !trace && !sources.every(s=>s?.path===path && Number.isSafeInteger(s.start) && Number.isSafeInteger(s.end) &&
          s.start>0 && s.end>=s.start && typeof s.excerpt==='string' && s.excerpt.trim() &&
          (!lines || (s.end<=lines.length && s.excerpt===lines.slice(s.start-1,s.end).join('\n'))))){
        throw Error('This response had no usable citations for the selected file. Try a narrower question.');
      }
-     reviews.unshift({prompt,original:result.answer,draft:result.answer,sources,
-       origin:onDevice?'On-device AI':reason?'Source review · no AI':'AI answer',requestKey:onDevice?"device:"+message:reason?undefined:key});
+     reviews.unshift({prompt,context,original:result.answer,draft:result.answer,sources,
+       origin:onDevice?'On-device AI':reason?'Source review · no AI':'AI answer',requestKey:onDevice?"device:"+suffix:reason?undefined:key});
      activeReview=0;
      answer=onDevice?'<p role="status">Generated on this device. Check the cited source below.</p>':reason?`<p class="notice" role="status">${h(reason)} Showing a local source review.</p>`:
        '<p role="status">Answer ready. Review the cited lines below.</p>';
