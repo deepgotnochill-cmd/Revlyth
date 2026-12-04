@@ -22,7 +22,7 @@ async function openDashboard(hash = '', fetch) {
       focus() { focus = selector; },
     }),
   };
-  const context = {fetch, AbortSignal,
+  const context = {fetch, AbortSignal, atob, TextDecoder, Uint8Array,
     location,
     document: {
       querySelector: () => root,
@@ -80,7 +80,7 @@ test('a suggested source opens the desk at the exact file without submitting an 
   assert.equal(app.location.hash,'spark');
   assert.ok(app.root.innerHTML.includes('<option selected>'+path+'</option>'));
   assert.match(app.root.innerHTML,/Read pinned source/);
-  assert.match(app.root.innerHTML,/Explain code/);
+  assert.match(app.root.innerHTML,/Review source/);
 });
 
 test('logo opening appears on arrival and direct report links bypass it',async()=>{
@@ -152,11 +152,92 @@ test('investigations preserve editable drafts and accept citations only from the
   assert.match(app.root.innerHTML, /Answer 1/);
   app.events.input({target:{id:'draft',value:'My <draft>'}});
   await ask();
+  assert.equal(requests.length,1);
+  assert.match(app.root.innerHTML,/Reopened your saved answer/);
+  app.events.input({target:{id:'question',value:'What does this file do?'}});
+  await ask();
   app.events.change({target:{id:'history',value:'1'}});
   assert.match(app.root.innerHTML, /My &lt;draft&gt;/);
   assert.match(app.root.innerHTML, /#L4-L8/);
+  app.events.input({target:{id:'question',value:'Describe the exports'}});
   await ask();
   assert.match(app.root.innerHTML, /no usable citations/);
   assert.doesNotMatch(app.root.innerHTML, /Answer 3/);
   assert.match(app.root.innerHTML, /My &lt;draft&gt;/);
+});
+
+const prompt='What does this file do, and which lines show its main responsibility?';
+function ask(app,value=prompt){
+  app.events.input({target:{id:'question',value}});
+  return app.events.submit({target:{id:'explain'},preventDefault(){}});
+}
+// Match the saved snapshot's path and byte count using a synthetic fixture.
+function eslintFile(){
+  const text='/*\nrules: ignored\n*/\nmodule.exports = {\n  rules: {},\n};\n'.padEnd(20934);
+  return Response.json({type:'file',path:'.eslintrc.js',size:20934,encoding:'base64',content:Buffer.from(text).toString('base64')});
+}
+test('rate limits, quota errors and timeouts recover using the same pinned source',async()=>{
+  let reads=0,calls=0;
+  const app=await openDashboard('#spark',async url=>{
+    if(url==='/api/explain'){
+      calls++;
+      if(calls===3)throw new DOMException('Timed out','TimeoutError');
+      return Response.json({detail:'Provider unavailable'},{status:calls===1?429:503});
+    }
+    assert.equal(url,'https://api.github.com/repos/react/react/contents/.eslintrc.js?ref=33e52451f2ab39e0a4d186256b2b4d55277e6041');
+    reads++;
+    return eslintFile();
+  });
+  for(let i=0;i<3;i++){
+    await ask(app);
+    assert.match(app.root.innerHTML,/Source review · no AI/);
+    assert.match(app.root.innerHTML,/#L4-L4/);
+    assert.match(app.root.innerHTML,/#L5-L5/);
+    assert.doesNotMatch(app.root.innerHTML,/#L2-L2/);
+  }
+  assert.equal(reads,1);
+  assert.equal(calls,3);
+});
+test('missing pinned source reports uncertainty without inventing citations',async()=>{
+  const app=await openDashboard('#spark',async()=>Response.json({},{status:429}));
+  await ask(app);
+  assert.match(app.root.innerHTML,/No lines could be verified/);
+  assert.doesNotMatch(app.root.innerHTML,/id="draft"/);
+});
+test('a stale revision does not fall back to different source',async()=>{
+  let calls=0;
+  const app=await openDashboard('#spark',async()=>{calls++;return Response.json({detail:'Refresh the revision'},{status:409})});
+  await ask(app);
+  assert.equal(calls,1);
+  assert.match(app.root.innerHTML,/Refresh the revision/);
+});
+test('late source reviews cannot overwrite a new file selection',async()=>{
+  const pending=Promise.withResolvers(),started=Promise.withResolvers();
+  const app=await openDashboard('#spark',async url=>{
+    if(url==='/api/explain')return Response.json({},{status:429});
+    started.resolve();
+    return pending.promise;
+  });
+  const task=ask(app);
+  await started.promise;
+  app.events.change({target:{id:'source',value:'.prettierrc.js'}});
+  pending.resolve(eslintFile());await task;
+  assert.doesNotMatch(app.root.innerHTML,/id="draft"|module.exports|Checking the pinned source/);
+});
+
+test('manual source review skips AI and a later reply must agree with loaded source',async()=>{
+  let calls=0;
+  const app=await openDashboard('#spark',async url=>{
+    if(url!=='/api/explain')return eslintFile();
+    calls++;
+    return Response.json({answer:'Unverified claim',sources:[{path:'.eslintrc.js',start:4,end:4,excerpt:'wrong text'}]});
+  });
+  app.events.input({target:{id:'question',value:prompt}});
+  await app.events.submit({target:{id:'explain'},submitter:{value:'source'},preventDefault(){}});
+  assert.equal(calls,0);
+  assert.match(app.root.innerHTML,/Source review · no AI/);
+  await ask(app);
+  assert.equal(calls,1);
+  assert.match(app.root.innerHTML,/no usable citations/);
+  assert.doesNotMatch(app.root.innerHTML,/Unverified claim/);
 });

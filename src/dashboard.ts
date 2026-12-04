@@ -1,7 +1,7 @@
-import {safe as h,slug,loadRepo,request,signals,buckets,reviewable,readIndexedFile,declaredChecks} from './model.ts';
+import {safe as h,slug,loadRepo,request,signals,buckets,reviewable,readIndexedFile,declaredChecks,sourceReview} from './model.ts';
 import type {Report} from './model.ts';
 type SourceRef = {path:string; start:number; end:number; excerpt:string};
-type Review = {prompt:string; original:string; draft:string; sources:SourceRef[]};
+type Review = {origin?:string; requestKey?:string; prompt:string; original:string; draft:string; sources:SourceRef[]};
 
 const root=document.querySelector<HTMLElement>('#devlens')!;
 const api=(root.dataset.api||'').replace(/\/$/,'');
@@ -150,7 +150,7 @@ function reviewResult(r:Report){
   const item=reviews[activeReview];
   if(!item)return '';
   return `<article class="rec investigationResult">
-    <div class="reviewTop"><h3>Review notes</h3>
+    <div class="reviewTop"><h3>${h(item.origin||'Review notes')}</h3>
       ${reviews.length>1?`<label>Review <select id="history">${reviews.map((_,i)=>`<option value="${i}" ${i===activeReview?'selected':''}>${reviews.length-i} of ${reviews.length}</option>`).join('')}</select></label>`:''}
     </div>
     <p class="asked">${h(item.prompt)}</p>
@@ -218,9 +218,10 @@ function ai(r:Report){
        </div>${file?reader(r):''}<form id="explain" aria-busy="${aiBusy}"><label>Your question<textarea id="question" maxlength="1200" minlength="3" required placeholder="Which lines should I understand first?">${h(question)}</textarea></label>
        <div class="promptChoices" role="group" aria-label="Suggested questions">${reviewPrompts.map(([label],i)=>`<button type="button" data-prompt="${i}">${h(label)}</button>`).join('')}</div>
        <div class="answerTools"><label>Answer style<select id="styleChoice">${responseStyles.map(([label],i)=>`<option value="${i}" ${i===styleIndex?'selected':''}>${label}</option>`).join('')}</select></label>
-       <button class="primary" ${!explainApi||!file||aiBusy?'disabled':''}>${ic('spark')} ${aiBusy?'Retrieving evidence…':'Explain code'}</button></div>
+       <button class="primary" ${!file||aiBusy?'disabled':''}>${ic('spark')} ${aiBusy?'Checking source…':explainApi?'Explain code':'Review source'}</button></div>
+       ${explainApi&&file?`<div class="noteActions"><button class="inspect" type="submit" value="source" ${aiBusy?'disabled':''}>Review source without AI</button></div>`:''}
      </form>
-     ${!explainApi?'<div class="notice">Read pinned source to write your own cited notes, or <a href="https://deepgotnochill-cmd.github.io/Revlyth/#spark" target="_blank" rel="noreferrer">open the hosted Investigation desk</a> for AI answers.</div>':''}
+     ${!explainApi?'<div class="notice">Source review uses GitHub and runs in your browser. You can also <a href="https://deepgotnochill-cmd.github.io/Revlyth/#spark" target="_blank" rel="noreferrer">open the hosted Investigation desk</a> for AI answers.</div>':''}
      <div aria-live="polite">${answer}</div>${reviewResult(r)}
    </section>
  </section>`;
@@ -330,7 +331,7 @@ root.addEventListener('click',async e=>{const t=(e.target as Element).closest<HT
  const item=reviews[activeReview];
  if(item && report && t.hasAttribute('data-save-note')){
    const citations=item.sources.map(ref=>`- [${ref.path} lines ${ref.start}–${ref.end}](${srcLink(report!,ref.path).replaceAll('&amp;','&')}#L${ref.start}-L${ref.end})`);
-   const text=[`# ${report.full_name} · ${selected}`,report.head,item.prompt,item.draft,'## Sources',citations.join('\n')].join('\n\n');
+   const text=[`# ${report.full_name} · ${selected}`,report.head,item.origin||'Personal notes',item.prompt,item.draft,'## Sources',citations.join('\n')].join('\n\n');
    saveMarkdown(text,report.full_name.replace('/','-')+'-notes.md');return;
  }
  if(item && t.hasAttribute('data-restore')){
@@ -359,7 +360,7 @@ root.addEventListener('click',async e=>{const t=(e.target as Element).closest<HT
 });
 root.addEventListener('input',e=>{const t=e.target as HTMLInputElement;if(t.id==='draft' && reviews[activeReview])reviews[activeReview].draft=t.value;if(t.id==='repo')query=t.value;if(t.id==='question')question=t.value;if(t.id==='filter'){fileSearch=t.value;if(report){const template=document.createElement('template');template.innerHTML=explorer(report);const rows=template.content.querySelector('#files');if(rows)root.querySelector('#files')?.replaceChildren(...Array.from(rows.childNodes))}}});
 root.addEventListener('change',e=>{const t=e.target as HTMLSelectElement;if(t.id==='styleChoice')styleIndex=Number(t.value);
- if(t.id==='history'){activeReview=Number(t.value);render();root.querySelector<HTMLElement>('#history')?.focus()}
+ if(t.id==='history'){activeReview=Number(t.value);answer='';render();root.querySelector<HTMLElement>('#history')?.focus()}
  if(t.id==='days'){days=Number(t.value);render()}if(t.id==='source'){selectSource(t.value);render();root.querySelector<HTMLElement>('#source')?.focus()}});
 let sequence=0;
 root.addEventListener('paste',event=>{
@@ -396,7 +397,7 @@ root.addEventListener('submit',async e=>{
      if(view==='overview')root.querySelector<HTMLElement>('.notice[role="alert"]')?.scrollIntoView({block:'center'});
    }
  }
- if(id==='explain' && report && explainApi && selected && !aiBusy){
+ if(id==='explain' && report && selected && !aiBusy){
    const prompt=question.trim();
    const style=responseStyles[styleIndex][1];
    const message=style?prompt+'\n\n'+style:prompt;
@@ -404,27 +405,62 @@ root.addEventListener('submit',async e=>{
      answer=`<p role="alert" class="notice">Enter between 3 and ${1200-(message.length-prompt.length)} characters for this style.</p>`;
      render();return;
    }
-   const token=++aiToken;
+   const localOnly=(e.submitter as HTMLButtonElement|null)?.value==='source';
+   const cached=localOnly?-1:reviews.findIndex(review=>review.requestKey===message);
+   if(cached>=0){
+     activeReview=cached;answer='<p role="status">Reopened your saved answer for this question and style.</p>';
+     render();return;
+   }
+   const token=++aiToken, current=report, path=selected;
    aiBusy=true;answer='';render();
    try{
-     const result=await request(explainApi+'/explain',{
-       method:'POST',headers:{'Content-Type':'application/json'},
-       body:JSON.stringify({url:report.url,revision:report.head,path:selected,question:message})
-     });
+     let result,reason='';
+     if(explainApi && !localOnly){
+       try{
+         result=await request(explainApi+'/explain',{
+           method:'POST',headers:{'Content-Type':'application/json'},
+           body:JSON.stringify({url:current.url,revision:current.head,path,question:message})
+         });
+       }catch(err){
+         const error=err as Error & {status?:number};
+         if(error.status && error.status!==429 && error.status<500)throw err;
+         reason=error.status?error.message:'Could not reach the AI service.';
+       }
+     }else reason=localOnly?'AI skipped.':'AI is offline in this preview.';
      if(token!==aiToken)return;
-     const sources:SourceRef[]=result.sources;
-     if(typeof result.answer!=='string'||!result.answer.trim()||!Array.isArray(sources)||!sources.length||
-       !sources.every(s=>s?.path===selected && Number.isSafeInteger(s.start) && Number.isSafeInteger(s.end) &&
-         s.start>0 && s.end>=s.start && typeof s.excerpt==='string')){
+     if(reason){
+       answer=`<p role="status">${h(reason)} Checking the pinned source…</p>`;render();
+       try{
+         const data=lines||await readIndexedFile(current,path);
+         if(token!==aiToken)return;
+         lines=data;
+       }catch{
+         if(token!==aiToken)return;
+         const hint=/(?:^|\/)\.eslintrc\.js$/.test(path)?' The filename suggests an ESLint configuration.':'';
+         answer=`<p class="notice" role="alert">${h(reason)}${hint} Source unavailable. No lines could be verified. Use Read pinned source to retry or <a href="${srcLink(current,path)}" target="_blank" rel="noreferrer">open the file on GitHub</a>.</p>`;
+         return;
+       }
+       result=sourceReview(path,lines,prompt);
+     }
+     const sources:SourceRef[]=result?.sources;
+     if(typeof result?.answer!=='string'||!result.answer.trim()||!Array.isArray(sources)||!sources.length||
+       !sources.every(s=>s?.path===path && Number.isSafeInteger(s.start) && Number.isSafeInteger(s.end) &&
+         s.start>0 && s.end>=s.start && typeof s.excerpt==='string' && s.excerpt.trim() &&
+         (!lines || (s.end<=lines.length && s.excerpt===lines.slice(s.start-1,s.end).join('\n'))))){
        throw Error('This response had no usable citations for the selected file. Try a narrower question.');
      }
-     reviews.unshift({prompt,original:result.answer,draft:result.answer,sources});
+     reviews.unshift({prompt,original:result.answer,draft:result.answer,sources,
+       origin:reason?'Source review · no AI':'AI answer',requestKey:reason?undefined:message});
      activeReview=0;
-     answer='<p role="status">Answer ready. Review the cited lines below.</p>';
+     answer=reason?`<p class="notice" role="status">${h(reason)} Showing a local source review.</p>`:
+       '<p role="status">Answer ready. Review the cited lines below.</p>';
    }catch(err){
      if(token===aiToken)answer=`<p role="alert" class="notice">${h((err as Error).message)}</p>`;
    }finally{
-     if(token===aiToken){aiBusy=false;render()}
+     if(token===aiToken){
+       aiBusy=false;render();
+       if(view==='spark')root.querySelector<HTMLElement>('.composer [aria-live]')?.scrollIntoView?.({block:'nearest'});
+     }
    }
  }
 });

@@ -68,7 +68,7 @@ export async function readIndexedFile(report       ,path       )                
     throw Error('GitHub did not return the indexed file. Open its pinned source to inspect it.');
   const bytes=Uint8Array.from(atob(data.content),c=>c.charCodeAt(0));
   if(bytes.length!==entry.size || bytes.includes(0)) throw Error('Source preview is unavailable for this file.');
-  return new TextDecoder('utf-8',{fatal:true}).decode(bytes).replace(/\n$/, '').split(/\r?\n/);
+  return new TextDecoder('utf-8',{fatal:true}).decode(bytes).replace(/\r?\n$/, '').split(/\r?\n/);
 }
 export function declaredChecks(path       ,lines         ) {
   if(path.split('/').pop()!=='package.json')return [];
@@ -82,4 +82,56 @@ export function declaredChecks(path       ,lines         ) {
     const hits=lines.flatMap((text,index)=>pattern.test(text)?[index+1]:[]);
     return hits.length===1?[{name,command,line:hits[0]}]:[];
   });
+}
+
+// Deterministic reading aid. All evidence consists of literal lines from the pinned file.
+export function sourceReview(path       , lines         , question       ){
+  const prompt=question.split('Selected source excerpt:')[0];
+  const range=/\b(?:lines?\s*|L)(\d+)(?:\s*(?:[-\u2013\u2014]|\bto\b)\s*L?(\d+))?\b/i.exec(prompt);
+  const cite=(start       ,end=start)=>({path,start,end,excerpt:lines.slice(start-1,end).join('\n')});
+  if(range){
+    const start=Number(range[1]),end=Number(range[2]||range[1]);
+    if(start<1 || end<start || end>lines.length || end-start>=100)
+      throw Error(`Choose up to 100 consecutive lines within lines 1–${lines.length}.`);
+    const ref=cite(start,end);
+    if(!ref.excerpt.trim() || ref.excerpt.length>12000)throw Error('Select a shorter range containing code.');
+    return {answer:`Lines ${start}–${end} from ${path}\n\n${ref.excerpt}\n\nThis is the exact source. Behavior has not been inferred.`,sources:[ref]};
+  }
+  const eslint=/(?:^|\/)(?:\.eslintrc|eslint\.config)\.[cm]?js$/i.test(path);
+  const keys                      ={
+    rules:'sets individual lint rules',overrides:'groups settings for matching files',
+    extends:'references other configurations',plugins:'lists ESLint plugins',
+    parser:'chooses the parser',env:'defines execution environments',
+    parserOptions:'sets parsing options',globals:'declares global identifiers'
+  };
+  const overview=/\b(?:what does this file do|main responsibility|summari[sz]e this file|explain this file)\b/i.test(prompt);
+  const terms=prompt.toLowerCase().match(/[a-z_$][\w$]{2,}/g)?.filter(t=>
+    !/^(what|the|this|that|file|for|how|does|and|are|with|lines?|cite|relevant|which|from|show|can|explain|please|suggest|visible|justify|behavior|handle)$/.test(t))||[];
+  const found=new Map                                                   ();
+  let block=false;
+  lines.forEach((raw,i)=>{
+    let text=raw.trim();
+    if(block){const end=text.indexOf('*/');if(end<0)return;block=false;text=text.slice(end+2).trim()}
+    text=text.replace(/\/\*.*?\*\//g,'').trim();
+    if(text.startsWith('/*')){block=true;return}
+    if(!text || /^(?:\/\/|#|\*)/.test(text) || raw.length>1800)return;
+    const key=/^["']?(\w+)["']?\s*:/.exec(text)?.[1];
+    const symbol=/^(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function|class|def|fn|func|interface|const|let|type)\s+([\w$]+)/.exec(text)?.[1];
+    const exported=/^(?:module\.exports\s*=|export\s+default\b)/.test(text);
+    const words=new Set(text.toLowerCase().split(/[^a-z0-9_$]+/));
+    const term=terms.find(t=>words.has(t));
+    let label='',priority=1;
+    if(!overview && term){label=`contains “${term}”`;priority=4}
+    else if(exported){label=eslint?'exports the ESLint configuration':'defines the module export';priority=3}
+    else if(eslint && key && Object.hasOwn(keys,key)){label=`${key} — ${keys[key]}`;priority=2}
+    else if(symbol)label=`declares ${symbol}`;
+    if(label && !found.has(label))found.set(label,{line:i+1,label,priority});
+  });
+  const matches=[...found.values()].sort((a,b)=>b.priority-a.priority).slice(0,5);
+  if(!matches.length)throw Error('No matching declarations found. Select a line range in the source reader for an exact excerpt.');
+  const summary=!overview
+    ? (matches[0].priority===4?'Matching terms and declarations only. Verify behavior in the cited source.':'No direct term match. These declarations are starting points for inspection.')
+    : eslint && matches.some(m=>m.priority>=2)?'This file configures ESLint checks for the project.':'Source landmarks in '+path;
+  return {answer:summary+'\n\n'+matches.map(m=>`L${m.line} · ${m.label}`).join('\n'),
+    sources:matches.map(m=>cite(m.line))};
 }

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {slug,buckets,signals,safe,loadRepo} from '../src/model.ts';
+import {sourceReview,slug,buckets,signals,safe,loadRepo} from '../src/model.ts';
 test('URL allowlist rejects userinfo, ports, extra paths, and traversal',()=>{
   for(const url of ['https://github.com.evil.test/a/b','https://github.com/x/..','https://a@github.com/x/y','https://github.com/a/b?x','https://github.com:443/a/b','https://github.com/a/b/tree/main']) assert.throws(()=>slug(url));
   assert.equal(slug(' https://github.com/deep/my-app.git/ '),'deep/my-app');
@@ -52,4 +52,14 @@ test('checks cite unique literal script declarations in the manifest',()=>{
   assert.deepEqual(declaredChecks('other.json',lines),[]);
   const ambiguous=JSON.stringify({scripts:{test:'x'},other:{test:'x'}},null,2);
   assert.deepEqual(declaredChecks('package.json',ambiguous.split('\n')),[]);
+});
+
+test('source review cites only exact ranges and rejects invalid requests',()=>{
+  const lines=['// A','function sum(a,b) {','  return a + b;','}'];
+  for(const q of ['L2-L3','lines 2–3','lines 2 to 3']){
+    assert.deepEqual(sourceReview('sum.js',lines,q).sources,[{path:'sum.js',start:2,end:3,excerpt:lines.slice(1,3).join('\n')}]);
+  }
+  for(const q of ['lines 0-1','L3-L2','line 5','lines 1-101'])assert.throws(()=>sourceReview('sum.js',lines,q));
+  assert.match(sourceReview('sum.js',lines,'Explain this file').answer,/declares sum/);
+  assert.throws(()=>sourceReview('.eslintrc.js',['// rules: {}'],'Explain this file'));
 });

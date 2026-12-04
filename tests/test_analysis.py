@@ -1,10 +1,11 @@
 import unittest
-from unittest.mock import patch
+import json
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 
 from api.analyzer import Upstream, analyze, repository
-from api.rag import chunks, explain, provider, requested_lines, retrieve_excerpts
+from api.rag import chunks, explain, provider, requested_lines, direct_excerpts, explain_revision, semantic_excerpts
 
 
 class RepositoryTests(unittest.TestCase):
@@ -83,13 +84,78 @@ class FocusTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(Upstream):
                 requested_lines(bad)
 
-    async def test_requested_lines_must_be_covered(self):
-        from unittest.mock import AsyncMock
-        conn = AsyncMock()
-        rows = [(46, 95, "second"), (1, 50, "first")]
-        conn.execute.return_value.fetchall.return_value = rows
-        scope = ("org/project", "revision", "file.py")
-        self.assertEqual(await retrieve_excerpts(conn, scope, "[]", (43, 56)), rows)
-        self.assertEqual(conn.execute.call_args.args[1], scope + (56, 43, "[]"))
-        with self.assertRaises(Upstream):
-            await retrieve_excerpts(conn, scope, "[]", (96, 100))
+    def test_direct_ranges_are_exact(self):
+        source = "\r\n".join(str(i) for i in range(1, 101)) + "\r\n"
+        self.assertEqual(direct_excerpts(source, requested_lines("lines 45–47")), [(45, 47, "45\n46\n47")])
+        for query in ("line 0", "lines 0-1", "line 101", "lines 99-101"):
+            with self.assertRaises(Upstream):
+                direct_excerpts(source, requested_lines(query))
+
+    async def test_direct_prompts_skip_embeddings_and_pin_excerpts(self):
+        source = "module.exports = {\n  rules: {},\n};\n" + "// comment\n" * 1500
+        for question in ("What does this file do, and which lines show its main responsibility?", "L1-L2"):
+            with self.subTest(question=question), patch("api.rag.provider", new_callable=AsyncMock) as model:
+                model.return_value = response("Lines 1–2 export settings.", [1, 1])
+                result = await explain_revision(None, None, "org/repo", "abc", ".eslintrc.js",
+                                                question, AsyncMock(return_value=source))
+                model.assert_awaited_once()
+                self.assertEqual(model.await_args.args[1], "chat/completions")
+                self.assertEqual(len(result["sources"]), 1)
+                ref = result["sources"][0]
+                self.assertEqual(ref["excerpt"], "\n".join(source.splitlines()[ref["start"]-1:ref["end"]]))
+                if question == "L1-L2":
+                    self.assertEqual(ref["end"], 2)
+                    self.assertTrue(ref["url"].endswith("/abc/.eslintrc.js#L1-L2"))
+
+    async def test_invalid_answers_never_pass_citation_checks(self):
+        for answer, ids in (("", [1]), ("Claim", []), ("Claim", [True]), ("Claim", [2]),
+                            ("See L13", [1]), ("Lines 1–2", [1]), ("lines 1-90000000", [1])):
+            with self.subTest(answer=answer, ids=ids), patch("api.rag.provider", return_value=response(answer, ids)):
+                with self.assertRaises(Upstream) as error:
+                    await explain_revision(None, None, "a/b", "abc", "a.py", "Explain line 1",
+                                           AsyncMock(return_value="print(1)"))
+                self.assertEqual(error.exception.status, 502)
+
+    async def test_semantic_search_batches_new_chunks_and_reuses_the_index(self):
+        for cached in [False, True]:
+            pool = MagicMock()
+            conn = pool.connection.return_value.__aenter__.return_value
+            conn.transaction = MagicMock()
+            conn.cursor = MagicMock()
+            conn.execute.return_value.fetchone.return_value = (1,) if cached else None
+            conn.execute.return_value.fetchall.return_value = [(1, 1, "body")]
+            reader = AsyncMock(return_value="body")
+            with patch("api.rag.embeddings", return_value=["query"] if cached else ["chunk", "query"]) as embed:
+                result = await semantic_excerpts(None, pool, "a/b", "abc", "a.py", "question", reader)
+                embed.assert_awaited_once_with(None, ["question"] if cached else ["body", "question"])
+                self.assertEqual(reader.await_count, int(not cached))
+                self.assertEqual(conn.execute.await_args.args[1], ("a/b", "abc", "a.py", "query"))
+                self.assertEqual(result, [(1, 1, "body")])
+
+
+def response(answer, ids):
+    return {"choices": [{"message": {"content": json.dumps({"answer": answer, "citations": ids})}}]}
+
+
+class ProviderTests(unittest.IsolatedAsyncioTestCase):
+    async def test_retry_budget(self):
+        for delay, code, second, count, expected in [
+            ("0", "", 200, 2, 200), ("2", "", 429, 2, 429), ("60", "", 200, 1, 429),
+            ("0", "insufficient_quota", 200, 1, 503), ("0", "billing_hard_limit_reached", 200, 1, 503)
+        ]:
+            with self.subTest(delay=delay, code=code, second=second), patch.dict("os.environ", OPENAI_API_KEY="test"), \
+                    patch("api.rag.asyncio.sleep", new_callable=AsyncMock) as sleep:
+                calls = []
+                def handler(request):
+                    calls.append(request)
+                    return httpx.Response(429 if len(calls) == 1 else second, headers={"retry-after":delay},
+                                          json={"error":{"code":code}})
+                async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+                    try:
+                        await provider(client, "chat/completions", {})
+                        status = 200
+                    except Upstream as exc:
+                        status = exc.status
+                self.assertEqual(status, expected)
+                self.assertEqual(len(calls), count)
+                self.assertEqual(sleep.await_count, count-1)
