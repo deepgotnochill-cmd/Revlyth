@@ -24,6 +24,14 @@ From **Recommendations**, expand the review prompt and choose **Download review 
 
 From the Overview source list or File explorer, choose a file to open the Investigation desk. **Read pinned source** makes one anonymous GitHub request for the selected text file. Find text locally and open the displayed line range at the analyzed commit. In a package.json file, the desk links recognized build, test, lint and typecheck scripts to unambiguous declaration lines. These are declared commands. Their execution status is unknown. Preparing a test question fills the editor. Submitting the question uses the configured AI service.
 
+### Work with an explanation
+
+Choose a direct answer, a beginner explanation, an execution trace or a test plan. A question like “Explain lines 45–53” gives those lines priority during retrieval. The API accepts ranges of up to 100 lines and checks that the selected excerpts cover them.
+
+Use **Edit your notes** to refine the answer. **Ask a follow-up** prepares an editable question using the first citation and a short excerpt of the original response. The review selector keeps earlier drafts for the selected file in memory. **Save Markdown** exports your draft, the question and links pinned to the report revision. Save your notes before selecting another file, analyzing a new repository or reloading.
+
+The standalone file can read public source with a GitHub connection. Choose **Start notes from these lines** to write and export cited notes without calling the AI service.
+
 ## Run the full stack
 
 Install Docker with Compose. From this directory, copy `.env.example` to `.env` and set `POSTGRES_PASSWORD` to a random URL-safe password. Add `OPENAI_API_KEY` to enable explanations. A read-only `GITHUB_TOKEN` increases the GitHub request quota. Use a token restricted to public repository data.

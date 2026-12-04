@@ -1,5 +1,7 @@
 import {safe as h,slug,loadRepo,request,signals,buckets,reviewable,readIndexedFile,declaredChecks} from './model.js';
-                                       
+
+
+
 
 const root=document.querySelector             ('#devlens') ;
 const api=(root.dataset.api||'').replace(/\/$/,'');
@@ -28,7 +30,7 @@ const ic=(key       ,n=18)=>`<svg aria-hidden="true" width="${n}" height="${n}" 
 const nav=[['overview','Overview'],['activity','Commit activity'],['folder','File explorer'],['book','Documentation'],['spark','Investigation desk'],['insight','Recommendations'],['person','Meet the developer']];
 const compact=(n       )=>Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(n);
 const date=(s       )=>new Date(s).toLocaleDateString('en',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
-const colors=['#7de8fc','#b69aff','#ffab90','#85dbac'];
+const colors=['#357fb2','#b96249','#398875','#9266a9'];
 let report            =null,view='overview',featured=true,busy=false,error='',days=14,dir='',answer='',question='',selected='',aiBusy=false,aiToken=0,query='',fileSearch='';
 function brand(){return `<span class="brandmark"><svg width="36" height="36" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" rx="9" fill="#242424"/><path fill="#dadada" fill-rule="evenodd" d="M9 32V8h13a8 8 0 0 1 3 15l8 9h-8l-9-11v11zm7-18v5h6a2.5 2.5 0 0 0 0-5z"/><path d="m24 26 8-6" stroke="#dadada" stroke-width="4"/></svg></span><span>Revlyth</span>`}
 function sidebar(){return `<aside id="side"><div class="brand">${brand()}</div><div class="sidebody">${nav.map(([id,label],i)=>`${i===0?'<p class="navgroup">WORKSPACE</p>':i===4?'<p class="navgroup">INTELLIGENCE</p>':i===6?'<p class="navgroup">ABOUT</p>':''}<button data-view="${id}" class="nav ${view===id?'active':''}" ${view===id?'aria-current="page"':''}>${ic(id)}${label}</button>`).join('')}</div><button class="signature" data-view="person"><img src="./deep.jpg" alt=""><span><b>Deep Datta Chaudhury</b><small>Platform developer</small></span></button></aside>`}
@@ -65,14 +67,14 @@ function stats(r       ){return `<div class="stats">${[['star','Stars',r.stars,'
 function activity(r       ){
  const data=buckets(r.commits,new Date(r.analyzed_at),days),max=Math.max(1,...data.map(d=>d.count)),x=(i       )=>36+i*458/(data.length-1),y=(n       )=>115-90*n/max;
  const pts=data.map((d,i)=>`${x(i)},${y(d.count)}`).join(' ');
- return `<section class="panel chartpanel"><div class="panelhead"><h3>${ic('activity')} Commit activity</h3><div class="period" role="group" aria-label="Activity period">${[7,14,30].map(n=>`<button data-days="${n}" aria-pressed="${n===days}">${n}D</button>`).join('')}</div></div><p>Sampled commits by day · UTC</p><svg viewBox="0 0 510 146" class="chart" role="group" aria-label="Daily commit counts from the retrieved sample"><defs><linearGradient id="area" x2="0" y2="1"><stop stop-color="#c2c2c2" stop-opacity=".34"/><stop offset="1" stop-color="#c2c2c2" stop-opacity=".015"/></linearGradient></defs>${[...new Set([0,Math.round(max/2),max])].map(n=>`<path d="M36 ${y(n)}H494" stroke="#343434" stroke-dasharray="3 5"/><text x="12" y="${y(n)+3}">${n}</text>`).join('')}<polygon points="36,115 ${pts} 494,115" fill="url(#area)"/><polyline class="activityTrace" pathLength="1" points="${pts}" fill="none" stroke="#cccccc" stroke-width="2.7" stroke-linejoin="round"/>${data.map((d,i)=>`<g class="sample-point" tabindex="0" role="img" aria-label="${d.date}, ${d.count} sampled commits"><rect x="${x(i)-7}" y="16" width="14" height="103" fill="transparent"/><g class="sample-tip" pointer-events="none"><line x1="${x(i)}" x2="${x(i)}" y1="22" y2="115" stroke="#cbcbcb" stroke-dasharray="3 4"/><circle cx="${x(i)}" cy="${y(d.count)}" r="4" fill="#ececec"/><rect x="${Math.min(384,Math.max(8,x(i)-54))}" y="0" width="116" height="20" rx="5" fill="#363636"/><text x="${Math.min(384,Math.max(8,x(i)-54))+58}" y="14" text-anchor="middle">${d.date.slice(5)} · ${d.count} commits</text></g></g>`).join('')}${[0,Math.floor((days-1)/2),days-1].map((i,j)=>`<text x="${x(i)}" text-anchor="${['start','middle','end'][j]}" y="139">${date(data[i].date).split(',')[0]}</text>`).join('')}</svg><small class="legend"><i></i>Commits in retrieved history</small></section>`;
+ return `<section class="panel chartpanel"><div class="panelhead"><h3>${ic('activity')} Commit activity</h3><div class="period" role="group" aria-label="Activity period">${[7,14,30].map(n=>`<button data-days="${n}" aria-pressed="${n===days}">${n}D</button>`).join('')}</div></div><p>Sampled commits by day · UTC</p><svg viewBox="0 0 510 146" class="chart" role="group" aria-label="Daily commit counts from the retrieved sample">${[...new Set([0,Math.round(max/2),max])].map(n=>`<path d="M36 ${y(n)}H494" stroke="#343434" stroke-dasharray="3 5"/><text x="12" y="${y(n)+3}">${n}</text>`).join('')}<polygon points="36,115 ${pts} 494,115" fill="#286c68" fill-opacity=".19"/><polyline class="activityTrace" pathLength="1" points="${pts}" fill="none" stroke="#469e92" stroke-width="2.7" stroke-linejoin="round"/>${data.map((d,i)=>`<g class="sample-point" tabindex="0" role="img" aria-label="${d.date}, ${d.count} sampled commits"><rect x="${x(i)-7}" y="16" width="14" height="103" fill="transparent"/><g class="sample-tip" pointer-events="none"><line x1="${x(i)}" x2="${x(i)}" y1="22" y2="115" stroke="#cbcbcb" stroke-dasharray="3 4"/><circle cx="${x(i)}" cy="${y(d.count)}" r="4.5" fill="#469e92" stroke="#000" stroke-width="1.5"/><rect x="${Math.min(384,Math.max(8,x(i)-54))}" y="0" width="116" height="20" rx="5" fill="#363636"/><text x="${Math.min(384,Math.max(8,x(i)-54))+58}" y="14" text-anchor="middle">${d.date.slice(5)} · ${d.count} commits</text></g></g>`).join('')}${[0,Math.floor((days-1)/2),days-1].map((i,j)=>`<text x="${x(i)}" text-anchor="${['start','middle','end'][j]}" y="139">${date(data[i].date).split(',')[0]}</text>`).join('')}</svg><small class="legend"><i></i>Commits in retrieved history</small></section>`;
 }
 function languages(r       ){
  const entries=Object.entries(r.languages).sort((a,b)=>b[1]-a[1]),total=entries.reduce((a,e)=>a+e[1],0);
  if(!total)return '<section class="panel"><h3>Languages</h3><p>No language bytes reported by GitHub.</p></section>';
  const rows=entries.slice(0,3);if(entries.length>3)rows.push(['Other',entries.slice(3).reduce((a,e)=>a+e[1],0)]);
  let sum=0;const gradient=rows.map(([,n],i)=>{const start=sum;sum+=100*n/total;return `${colors[i]} ${start}% ${sum}%`}).join(',');
- return `<section class="panel"><div class="panelhead"><h3>${ic('code')} Languages</h3></div><p>Share of repository code by bytes</p><div class="langbody"><div class="donut" style="background:conic-gradient(${gradient})"><div><b>${entries.length}</b><small>languages</small></div></div><div class="langkey">${rows.map(([k,n],i)=>`<div title="${n.toLocaleString()} bytes"><i style="background:${colors[i]}"></i><span>${h(k)}</span><b>${(100*n/total).toFixed(1)}%</b></div>`).join('')}</div></div></section>`;
+ return `<section class="panel"><div class="panelhead"><h3>${ic('code')} Languages</h3></div><p>Share of repository code by bytes</p><div class="langbody"><div class="donut" style="background:conic-gradient(${gradient})"><div><b>${entries.length}</b><small>languages</small></div></div><div class="langkey" role="list" aria-label="Language shares">${rows.map(([k,n],i)=>`<div role="listitem" title="${n.toLocaleString()} bytes"><i style="background:${colors[i]}"></i><span>${h(k)}</span><b>${(100*n/total).toFixed(1)}%</b></div>`).join('')}</div></div></section>`;
 }
 const srcLink=(r       ,path       ,type='blob')=>h(r.url+'/'+type+'/'+r.head+'/'+path.split('/').map(encodeURIComponent).join('/'));
 function commitList(r       ,limit       ){return `<section class="panel list"><div class="panelhead"><h3>${ic('branch')} Recent commits</h3>${limit===4?'<button data-view="activity" class="textbtn">View activity</button>':''}</div>${r.commits.slice(0,limit).map(c=>`<div class="row"><a class="hash" href="${h(r.url)}/commit/${h(c.sha)}" target="_blank" rel="noreferrer">${h(c.sha.slice(0,7))}</a><span>${h(c.message)}</span><small>${date(c.date)}</small></div>`).join('')||'<p>No commits in this repository.</p>'}</section>`}
@@ -135,6 +137,40 @@ function brief(r       ){
   ].join('\n');
 }
 function recommendations(r       ){return `<section class="panel"><h3>${ic('insight')} Evidence-backed recommendations</h3><details class="brief"><summary>Prepare an AI review prompt</summary><button class="textbtn" data-export-review>Download review as Markdown</button><p>Copy this prompt into your AI tool with repository access.</p><textarea readonly aria-label="Repository review prompt">${h(brief(r))}</textarea></details><p>File-presence checks at revision ${h(r.head.slice(0,7))}. Open each source to review its contents.</p>${signals(r).map(s=>`<article class="rec"><b>${h(s.name)}</b><p>${s.path?`Detected in <a href="${srcLink(r,s.path)}" target="_blank" rel="noreferrer">${h(s.path)}</a>.`:s.uncertain?'Coverage is partial. Inspect the full tree before drawing a conclusion.':`No matching path in the indexed tree. ${h(s.action)}`}</p></article>`).join('')}<a href="${srcLink(r,'','tree')}" target="_blank" rel="noreferrer">Inspect revision on GitHub</a></section>`}
+const reviews         =[];
+let activeReview=0;
+const responseStyles = [
+  ['Direct answer', ''],
+  ['Explain for a beginner', 'Define unfamiliar terms and walk through one example in plain language.'],
+  ['Trace execution', 'Trace the control flow in order, naming functions and line numbers.'],
+  ['Plan tests', 'Give a short test plan with inputs, expected observations and supporting lines.']
+];
+let styleIndex=0;
+function reviewResult(r       ){
+  const item=reviews[activeReview];
+  if(!item)return '';
+  return `<article class="rec investigationResult">
+    <div class="reviewTop"><h3>Review notes</h3>
+      ${reviews.length>1?`<label>Review <select id="history">${reviews.map((_,i)=>`<option value="${i}" ${i===activeReview?'selected':''}>${reviews.length-i} of ${reviews.length}</option>`).join('')}</select></label>`:''}
+    </div>
+    <p class="asked">${h(item.prompt)}</p>
+    <label>Edit your notes<textarea id="draft" rows="7">${h(item.draft)}</textarea></label>
+    <div class="noteActions">
+      <button class="inspect" data-restore>${item.original?'Restore original':'Clear note'}</button>
+      <button class="inspect" data-follow>Ask a follow-up</button>
+      <button class="primary" data-save-note>Save Markdown</button>
+    </div>
+    <small>Edits stay in this tab for this file. Save a copy before changing files.</small>
+    ${item.sources.map(source=>`<details class="citation"><summary>${h(source.path)} · lines ${source.start}–${source.end}</summary><pre>${h(source.excerpt)}</pre><a href="${srcLink(r,source.path)}#L${source.start}-L${source.end}" target="_blank" rel="noreferrer">View cited lines on GitHub ${ic('link',13)}</a></details>`).join('')}
+  </article>`;
+}
+function saveMarkdown(text       , filename       ){
+  const url=URL.createObjectURL(new Blob([text],{type:'text/markdown;charset=utf-8'}));
+  const link=document.createElement('a');
+  link.href=url;link.download=filename;
+  document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
 const reviewPrompts = [
  ['Explain this file', 'What does this file do, and which lines show its main responsibility?'],
  ['Trace the inputs', 'How does this file handle inputs and errors? Cite the relevant lines.'],
@@ -142,6 +178,7 @@ const reviewPrompts = [
 ];
 let lines              =null, readerError='', reading=false, line=1, findText='', noMatch=false, readToken=0;
 function selectSource(path       ){
+ reviews.length=0;activeReview=0;
  selected=path; question=''; answer=''; aiBusy=false; aiToken++;
  lines=null; readerError=''; reading=false; line=1; findText=''; noMatch=false; readToken++;
 }
@@ -157,7 +194,8 @@ function reader(r       ){
  ${noMatch?'<p role="status">No matching line in this file.</p>':''}
  <a href="${srcLink(r,selected)}#L${line}-L${end}" target="_blank" rel="noreferrer">Lines ${line}–${end} ↗</a>
  <pre tabindex="0">${lines.slice(line-1,end).map((v,i)=>`<span>${line+i}</span>  ${h(v)}`).join('\n')}</pre>
- <button type="button" class="inspect" data-ask-lines>Prepare a test question for these lines</button></section>`;
+ <div class="noteActions"><button type="button" class="inspect" data-ask-lines>Prepare a test question for these lines</button>
+ <button type="button" class="inspect" data-start-note>Start notes from these lines</button></div></section>`;
 }
 function ai(r       ){
  const files=r.files.filter(reviewable);
@@ -179,20 +217,21 @@ function ai(r       ){
        <label>Source file<select id="source">${files.map(f=>`<option ${f.path===selected?'selected':''}>${h(f.path)}</option>`).join('')}</select></label>
        </div>${file?reader(r):''}<form id="explain" aria-busy="${aiBusy}"><label>Your question<textarea id="question" maxlength="1200" minlength="3" required placeholder="Which lines should I understand first?">${h(question)}</textarea></label>
        <div class="promptChoices" role="group" aria-label="Suggested questions">${reviewPrompts.map(([label],i)=>`<button type="button" data-prompt="${i}">${h(label)}</button>`).join('')}</div>
-       <button class="primary" ${!explainApi||!file||aiBusy?'disabled':''}>${ic('spark')} ${aiBusy?'Retrieving evidence…':'Explain code'}</button>
+       <div class="answerTools"><label>Answer style<select id="styleChoice">${responseStyles.map(([label],i)=>`<option value="${i}" ${i===styleIndex?'selected':''}>${label}</option>`).join('')}</select></label>
+       <button class="primary" ${!explainApi||!file||aiBusy?'disabled':''}>${ic('spark')} ${aiBusy?'Retrieving evidence…':'Explain code'}</button></div>
      </form>
-     ${!explainApi?'<div class="notice">Open Recommendations to prepare a review prompt, or use the investigation desk on the hosted dashboard.</div>':''}
-     <div aria-live="polite">${answer}</div>
+     ${!explainApi?'<div class="notice">Read pinned source to write your own cited notes, or <a href="https://deepgotnochill-cmd.github.io/Revlyth/#spark" target="_blank" rel="noreferrer">open the hosted Investigation desk</a> for AI answers.</div>':''}
+     <div aria-live="polite">${answer}</div>${reviewResult(r)}
    </section>
  </section>`;
 }
-function developer(){return `<section class="developer panel"><img src="./deep.jpg" alt="Deep Datta Chaudhury, developer of Revlyth"><div><div class="eyebrow">MEET THE DEVELOPER</div><h1>Deep Datta Chaudhury</h1><p>I built Revlyth for that first visit to an unfamiliar repository. I wanted to see where the work happens, follow a change back to its commit, and check a code explanation against the lines it describes.</p><div class="devskills"><span>TypeScript</span><span>Python</span><span>pgvector</span></div><a class="primary" href="https://github.com/deepgotnochill-cmd" target="_blank" rel="noreferrer">${ic('github')} GitHub profile</a></div></section>`}
+function developer(){return `<section class="developer panel"><img src="./deep.jpg" alt="Deep Datta Chaudhury, developer of Revlyth"><div><div class="eyebrow">MEET THE DEVELOPER</div><h1>Deep Datta Chaudhury</h1><p>When I open a new repository, I want to know where to start reading. I built Revlyth to connect the project map, its recent commits and the exact lines behind each explanation.</p><div class="devskills"><span>TypeScript</span><span>Python</span><span>pgvector</span></div><a class="primary" href="https://github.com/deepgotnochill-cmd" target="_blank" rel="noreferrer">${ic('github')} GitHub profile</a></div></section>`}
 let lastRenderedView = "";
 function render(){
  const entering = view !== lastRenderedView;
  lastRenderedView = view;
  const r=report,title=nav.find(n=>n[0]===view) [1];
- const body=view==='person'?developer():!r?'':view==='overview'?`<section class="glassReport" aria-label="Repository overview">${head()}${stats(r)}<div class="charts">${activity(r)}${languages(r)}</div><div class="lower">${commitList(r,4)}${evidence(r)}</div></section>`:`${head()}${view==='activity'?activity(r)+commitList(r,100):view==='folder'?projectMap(r)+toolPanel(r)+explorer(r):view==='book'?docs(r):view==='spark'?ai(r):recommendations(r)}`;
+ const body=view==='person'?developer():!r?'':view==='overview'?`<section class="reportOverview" aria-label="Repository overview">${head()}${stats(r)}<div class="charts">${activity(r)}${languages(r)}</div><div class="lower">${commitList(r,4)}${evidence(r)}</div></section>`:`${head()}${view==='activity'?activity(r)+commitList(r,100):view==='folder'?projectMap(r)+toolPanel(r)+explorer(r):view==='book'?docs(r):view==='spark'?ai(r):recommendations(r)}`;
  root.innerHTML=`${sidebar()}<button class="scrim" aria-label="Close navigation" data-dismiss></button><div class="shell"><header><button id="toggle" aria-controls="side" aria-expanded="${document.body.classList.contains('menuopen')}" aria-label="Toggle navigation"><span class="menuDots" aria-hidden="true">⠿</span></button><button class="mastBrand" data-view="overview" aria-label="Revlyth overview">Revlyth</button><span class="breadcrumb">${h(title)}</span><button class="topbrand" data-search>${ic('scan',15)} Analyze repository <kbd>/</kbd></button></header><div class="content ${entering?'enterView':''}">${view==='overview'&&(featured||showSearch)?hero():view==='person'?'':`<div class="eyebrow">REPOSITORY WORKSPACE</div><h1 class="pageh">${h(title)}</h1>`}${error?`<div class="notice" role="alert">${h(error)}</div>`:''}${body||(!error?'<div class="notice" role="status">Loading repository evidence…</div>':'')}${r&&view!=='person'?`<details class="scope"><summary>Analysis scope & sources</summary><p>${r.commits.length} sampled commits · ${r.files.length} indexed paths · ${r.truncated?'partial tree':'complete returned tree'}. Open items include issues and pull requests.</p>${(r.notes||[]).map(n=>`<p>${h(n)}</p>`).join('')}<a href="${h(r.url)}" target="_blank" rel="noreferrer">View repository on GitHub</a></details>`:''}<footer>Revlyth <span>Made by <button data-view="person">Deep Datta Chaudhury</button></span></footer></div></div>`;
 }
 function closeMenu(){
@@ -269,6 +308,14 @@ root.addEventListener('click',async e=>{const t=(e.target           ).closest   
    }
    return;
  }
+ if(t.hasAttribute('data-start-note') && lines){
+   const end=Math.min(line+5,lines.length);
+   const source={path:selected,start:line,end,excerpt:lines.slice(line-1,end).join('\n')};
+   const prompt=`Source notes · ${selected} · lines ${line}–${end}`;
+   reviews.unshift({prompt,original:'',draft:'',sources:[source]});
+   activeReview=0;answer='';render();
+   root.querySelector             ('#draft')?.focus();return;
+ }
  if(t.hasAttribute('data-ask-lines') && lines){
    const excerpt=lines.slice(line-1,line+5).join('\n').slice(0,700);
    question=`What behavior should I verify around lines ${line}–${Math.min(line+5,lines.length)}? Suggest a test only if the retrieved evidence supports it. Selected source excerpt:\n${excerpt}`;
@@ -278,11 +325,24 @@ root.addEventListener('click',async e=>{const t=(e.target           ).closest   
  if(t.hasAttribute('data-export-review') && report){
    const evidence=tooling(report).map(f=>f.name+' — '+srcLink(report ,f.path).replaceAll('&amp;','&'));
    const text='# Repository review: '+report.full_name+'\\n\\n'+brief(report)+'\\n\\n## Tooling evidence\\n\\n'+(evidence.join('\\n')||'No recognized tooling files in this sample.')+'\\n';
-   const url=URL.createObjectURL(new Blob([text],{type:'text/markdown;charset=utf-8'}));
-   const link=document.createElement('a');
-   link.href=url;link.download=report.full_name.replace('/','-')+'-review.md';
-   document.body.append(link);link.click();link.remove();
-   setTimeout(()=>URL.revokeObjectURL(url),1000);return;
+   saveMarkdown(text,report.full_name.replace('/','-')+'-review.md');return;
+ }
+ const item=reviews[activeReview];
+ if(item && report && t.hasAttribute('data-save-note')){
+   const citations=item.sources.map(ref=>`- [${ref.path} lines ${ref.start}–${ref.end}](${srcLink(report ,ref.path).replaceAll('&amp;','&')}#L${ref.start}-L${ref.end})`);
+   const text=[`# ${report.full_name} · ${selected}`,report.head,item.prompt,item.draft,'## Sources',citations.join('\n')].join('\n\n');
+   saveMarkdown(text,report.full_name.replace('/','-')+'-notes.md');return;
+ }
+ if(item && t.hasAttribute('data-restore')){
+   item.draft=item.original;
+   const field=root.querySelector                     ('#draft') ;
+   field.value=item.draft;field.focus();return;
+ }
+ if(item && t.hasAttribute('data-follow')){
+   const first=item.sources[0];
+   question=`About lines ${first.start}-${first.end}, ${(item.original||item.prompt).slice(0,360)}\n\nFollow-up: `;
+   const field=root.querySelector                     ('#question') ;
+   field.value=question;field.focus();field.setSelectionRange(question.length,question.length);return;
  }
  if(t.hasAttribute('data-dismiss')){closeMenu();return}
  if(t.hasAttribute('data-search')){focusSearch();return}
@@ -297,8 +357,10 @@ root.addEventListener('click',async e=>{const t=(e.target           ).closest   
  if(t.dataset.view)navigate(t.dataset.view);
  if(t.dataset.dir!==undefined){dir=t.dataset.dir;fileSearch='';render()}
 });
-root.addEventListener('input',e=>{const t=e.target                    ;if(t.id==='repo')query=t.value;if(t.id==='question')question=t.value;if(t.id==='filter'){fileSearch=t.value;if(report){const template=document.createElement('template');template.innerHTML=explorer(report);const rows=template.content.querySelector('#files');if(rows)root.querySelector('#files')?.replaceChildren(...Array.from(rows.childNodes))}}});
-root.addEventListener('change',e=>{const t=e.target                     ;if(t.id==='days'){days=Number(t.value);render()}if(t.id==='source'){selectSource(t.value);render();root.querySelector             ('#source')?.focus()}});
+root.addEventListener('input',e=>{const t=e.target                    ;if(t.id==='draft' && reviews[activeReview])reviews[activeReview].draft=t.value;if(t.id==='repo')query=t.value;if(t.id==='question')question=t.value;if(t.id==='filter'){fileSearch=t.value;if(report){const template=document.createElement('template');template.innerHTML=explorer(report);const rows=template.content.querySelector('#files');if(rows)root.querySelector('#files')?.replaceChildren(...Array.from(rows.childNodes))}}});
+root.addEventListener('change',e=>{const t=e.target                     ;if(t.id==='styleChoice')styleIndex=Number(t.value);
+ if(t.id==='history'){activeReview=Number(t.value);render();root.querySelector             ('#history')?.focus()}
+ if(t.id==='days'){days=Number(t.value);render()}if(t.id==='source'){selectSource(t.value);render();root.querySelector             ('#source')?.focus()}});
 let sequence=0;
 root.addEventListener('paste',event=>{
  const input=event.target                    ;
@@ -334,7 +396,37 @@ root.addEventListener('submit',async e=>{
      if(view==='overview')root.querySelector             ('.notice[role="alert"]')?.scrollIntoView({block:'center'});
    }
  }
- if(id==='explain'&&report&&explainApi&&!aiBusy){const token=++aiToken;aiBusy=true;answer='';render();try{const v=await request(explainApi+'/explain',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:report.url,revision:report.head,path:selected,question})});if(token===aiToken)answer=`<article class="rec"><h3>Explanation</h3><p class="answer">${h(v.answer)}</p>${v.sources.map((s                                                     )=>`<details class="citation"><summary>${h(s.path)} · lines ${s.start}–${s.end}</summary><pre>${h(s.excerpt)}</pre><a href="${srcLink(report ,s.path)}#L${Number(s.start)}-L${Number(s.end)}" target="_blank" rel="noreferrer">View cited lines on GitHub ${ic('link',13)}</a></details>`).join('')}</article>`}catch(err){if(token===aiToken)answer=`<p role="alert" class="notice">${h((err         ).message)}</p>`}finally{if(token===aiToken)aiBusy=false;render()}}
+ if(id==='explain' && report && explainApi && selected && !aiBusy){
+   const prompt=question.trim();
+   const style=responseStyles[styleIndex][1];
+   const message=style?prompt+'\n\n'+style:prompt;
+   if(prompt.length<3 || message.length>1200){
+     answer=`<p role="alert" class="notice">Enter between 3 and ${1200-(message.length-prompt.length)} characters for this style.</p>`;
+     render();return;
+   }
+   const token=++aiToken;
+   aiBusy=true;answer='';render();
+   try{
+     const result=await request(explainApi+'/explain',{
+       method:'POST',headers:{'Content-Type':'application/json'},
+       body:JSON.stringify({url:report.url,revision:report.head,path:selected,question:message})
+     });
+     if(token!==aiToken)return;
+     const sources            =result.sources;
+     if(typeof result.answer!=='string'||!result.answer.trim()||!Array.isArray(sources)||!sources.length||
+       !sources.every(s=>s?.path===selected && Number.isSafeInteger(s.start) && Number.isSafeInteger(s.end) &&
+         s.start>0 && s.end>=s.start && typeof s.excerpt==='string')){
+       throw Error('This response had no usable citations for the selected file. Try a narrower question.');
+     }
+     reviews.unshift({prompt,original:result.answer,draft:result.answer,sources});
+     activeReview=0;
+     answer='<p role="status">Answer ready. Review the cited lines below.</p>';
+   }catch(err){
+     if(token===aiToken)answer=`<p role="alert" class="notice">${h((err         ).message)}</p>`;
+   }finally{
+     if(token===aiToken){aiBusy=false;render()}
+   }
+ }
 });
 readLocation();
 render();

@@ -3,7 +3,7 @@ import {readFile,writeFile,mkdir,cp} from 'node:fs/promises';
 import {stripTypeScriptTypes} from 'node:module';
 for(const name of ['model','dashboard']){
   const source = await readFile('src/'+name+'.ts','utf8');
-  await writeFile('public/'+name+'.js',stripTypeScriptTypes(source).replaceAll("'./model.ts'","'./model.js'"));
+  await writeFile('public/'+name+'.js',stripTypeScriptTypes(source).replace(/^[ \t]+$/gm,'').replaceAll("'./model.ts'","'./model.js'"));
 }
 // The same dashboard can also run on a static host with no Node server.
 if(process.argv.includes('--static')){

@@ -4,7 +4,7 @@ from unittest.mock import patch
 import httpx
 
 from api.analyzer import Upstream, analyze, repository
-from api.rag import chunks, explain, provider
+from api.rag import chunks, explain, provider, requested_lines, retrieve_excerpts
 
 
 class RepositoryTests(unittest.TestCase):
@@ -70,3 +70,26 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
                         await provider(client, "embeddings", {})
                 self.assertIn(expected, result.exception.detail)
                 self.assertNotIn("private upstream data", result.exception.detail)
+
+
+class FocusTests(unittest.IsolatedAsyncioTestCase):
+    def test_explicit_ranges(self):
+        self.assertEqual(requested_lines("Explain lines 45–53"), (45, 53))
+        self.assertEqual(requested_lines("Walk me through L7-L9"), (7, 9))
+        self.assertEqual(requested_lines("What is line 12 doing?"), (12, 12))
+        self.assertIsNone(requested_lines("Selected source excerpt: line 2"))
+        self.assertIsNone(requested_lines("Explain version 3"))
+        for bad in ["lines 20-12", "lines 1-101"]:
+            with self.assertRaises(Upstream):
+                requested_lines(bad)
+
+    async def test_requested_lines_must_be_covered(self):
+        from unittest.mock import AsyncMock
+        conn = AsyncMock()
+        rows = [(46, 95, "second"), (1, 50, "first")]
+        conn.execute.return_value.fetchall.return_value = rows
+        scope = ("org/project", "revision", "file.py")
+        self.assertEqual(await retrieve_excerpts(conn, scope, "[]", (43, 56)), rows)
+        self.assertEqual(conn.execute.call_args.args[1], scope + (56, 43, "[]"))
+        with self.assertRaises(Upstream):
+            await retrieve_excerpts(conn, scope, "[]", (96, 100))

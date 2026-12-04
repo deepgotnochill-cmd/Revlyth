@@ -132,3 +132,31 @@ test('cat takes steady steps, pauses on wake and sits within the reference stopp
   assert.equal(cat.style.backgroundPosition,'-224px -96px');
   settle(0,0);
 });
+
+test('investigations preserve editable drafts and accept citations only from the selected file', async () => {
+  const requests = [];
+  const app = await openDashboard('#spark', async (url, init) => {
+    const data = JSON.parse(init.body);
+    requests.push(data);
+    const path = requests.length === 3 ? 'unrelated.js' : data.path;
+    return Response.json({
+      answer:'Answer ' + requests.length,
+      sources:[{path, start:4, end:8, excerpt:'function example() {}'}]
+    });
+  });
+  const ask = () => app.events.submit({target:{id:'explain'}, preventDefault(){}});
+  app.events.input({target:{id:'question',value:'Explain lines 4-8'}});
+  app.events.change({target:{id:'styleChoice',value:'1'}});
+  await ask();
+  assert.match(requests[0].question, /Define unfamiliar terms/);
+  assert.match(app.root.innerHTML, /Answer 1/);
+  app.events.input({target:{id:'draft',value:'My <draft>'}});
+  await ask();
+  app.events.change({target:{id:'history',value:'1'}});
+  assert.match(app.root.innerHTML, /My &lt;draft&gt;/);
+  assert.match(app.root.innerHTML, /#L4-L8/);
+  await ask();
+  assert.match(app.root.innerHTML, /no usable citations/);
+  assert.doesNotMatch(app.root.innerHTML, /Answer 3/);
+  assert.match(app.root.innerHTML, /My &lt;draft&gt;/);
+});

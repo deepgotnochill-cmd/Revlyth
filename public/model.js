@@ -1,6 +1,6 @@
-                                                                    
-                                                           
-                                                                                                                                                                                                                                                                                                                                                 
+
+
+
 export function slug(input       ){
   const m=/^https:\/\/github\.com\/([a-z\d](?:[a-z\d-]{0,37}[a-z\d])?)\/([a-z\d_.-]{1,104})\/?$/i.exec(input.trim());
   const repo=m?.[2].replace(/\.git$/,'');
@@ -16,7 +16,7 @@ export async function request(url       , init            ={}){
   }
   return r.json();
 }
-                                                                            
+
 const cache=new Map                                     ();
 export async function loadRepo(url       ,api       )                {
   const name=slug(url), key=name.toLowerCase(), cached=cache.get(key);
