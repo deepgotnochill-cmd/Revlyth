@@ -1,4 +1,4 @@
-import {safe as h,slug,loadRepo,request,signals,buckets,reviewable,readIndexedFile,declaredChecks,sourceReview} from './model.js';
+import {safe as h,slug,loadRepo,request,signals,buckets,reviewable,readIndexedFile,declaredChecks,sourceReview,deviceStatus,prepareDevice,deviceReview,deviceEvidence} from './model.js';
 
 
 
@@ -145,7 +145,13 @@ const responseStyles = [
   ['Trace execution', 'Trace the control flow in order, naming functions and line numbers.'],
   ['Plan tests', 'Give a short test plan with inputs, expected observations and supporting lines.']
 ];
-let styleIndex=0;
+let styleIndex=0, device='unavailable';
+function deviceControl(){
+  if(device==='available')return '<button class="inspect" type="submit" value="device">Use on-device AI</button>';
+  if(device==='downloadable')return '<button class="inspect" type="button" data-download-model>Download on-device AI (several GB)</button>';
+  if(device==='downloading')return '<small>Preparing on-device AI…</small>';
+  return '';
+}
 function reviewResult(r       ){
   const item=reviews[activeReview];
   if(!item)return '';
@@ -220,6 +226,7 @@ function ai(r       ){
        <div class="answerTools"><label>Answer style<select id="styleChoice">${responseStyles.map(([label],i)=>`<option value="${i}" ${i===styleIndex?'selected':''}>${label}</option>`).join('')}</select></label>
        <button class="primary" ${!file||aiBusy?'disabled':''}>${ic('spark')} ${aiBusy?'Checking source…':explainApi?'Explain code':'Review source'}</button></div>
        ${explainApi&&file?`<div class="noteActions"><button class="inspect" type="submit" value="source" ${aiBusy?'disabled':''}>Review source without AI</button></div>`:''}
+       <div class="noteActions" id="deviceControl">${aiBusy?'':deviceControl()}</div>
      </form>
      ${!explainApi?'<div class="notice">Source review uses GitHub and runs in your browser. You can also <a href="https://deepgotnochill-cmd.github.io/Revlyth/#spark" target="_blank" rel="noreferrer">open the hosted Investigation desk</a> for AI answers.</div>':''}
      <div aria-live="polite">${answer}</div>${reviewResult(r)}
@@ -291,6 +298,14 @@ root.addEventListener('keydown',e=>{
  }
 });
 root.addEventListener('click',async e=>{const t=(e.target           ).closest             ('button');if(!t)return;
+ if(t.hasAttribute('data-download-model') && device==='downloadable'){
+   device='downloading';
+   const pending=prepareDevice();
+   render();
+   try{await pending;device=await deviceStatus()}
+   catch{device=await deviceStatus();answer='<p class="notice" role="alert">The browser could not prepare its model. Source review is still available.</p>'}
+   render();return;
+ }
  if(t.dataset.step){turnPlate(Number(t.dataset.step),t.dataset.step);return}
  if(t.dataset.investigate && report?.files.some(f=>reviewable(f)&&f.path===t.dataset.investigate)){
    selectSource(t.dataset.investigate);navigate('spark');return;
@@ -341,7 +356,8 @@ root.addEventListener('click',async e=>{const t=(e.target           ).closest   
  }
  if(item && t.hasAttribute('data-follow')){
    const first=item.sources[0];
-   question=`About lines ${first.start}-${first.end}, ${(item.original||item.prompt).slice(0,360)}\n\nFollow-up: `;
+   const context=item.requestKey?item.original.slice(0,240):'';
+   question=`About lines ${first.start}-${first.end}${context?', '+context:''}\n\nFollow-up: `;
    const field=root.querySelector                     ('#question') ;
    field.value=question;field.focus();field.setSelectionRange(question.length,question.length);return;
  }
@@ -405,8 +421,11 @@ root.addEventListener('submit',async e=>{
      answer=`<p role="alert" class="notice">Enter between 3 and ${1200-(message.length-prompt.length)} characters for this style.</p>`;
      render();return;
    }
-   const localOnly=(e.submitter                          )?.value==='source';
-   const cached=localOnly?-1:reviews.findIndex(review=>review.requestKey===message);
+   const method=(e.submitter                          )?.value;
+   const localOnly=method==='source', useDevice=method==='device';
+   const key=(useDevice?'device:':'hosted:')+message;
+   const chosenStyle=responseStyles[styleIndex][0];
+   const cached=localOnly?-1:reviews.findIndex(review=>review.requestKey===key);
    if(cached>=0){
      activeReview=cached;answer='<p role="status">Reopened your saved answer for this question and style.</p>';
      render();return;
@@ -414,8 +433,8 @@ root.addEventListener('submit',async e=>{
    const token=++aiToken, current=report, path=selected;
    aiBusy=true;answer='';render();
    try{
-     let result,reason='';
-     if(explainApi && !localOnly){
+     let result,reason='',onDevice=false;
+     if(explainApi && !localOnly && !useDevice){
        try{
          result=await request(explainApi+'/explain',{
            method:'POST',headers:{'Content-Type':'application/json'},
@@ -426,7 +445,7 @@ root.addEventListener('submit',async e=>{
          if(error.status && error.status!==429 && error.status<500)throw err;
          reason=error.status?error.message:'Could not reach the AI service.';
        }
-     }else reason=localOnly?'AI skipped.':'AI is offline in this preview.';
+     }else reason=localOnly?'AI skipped.':useDevice?'On-device review requested.':'Hosted AI is offline in this preview.';
      if(token!==aiToken)return;
      if(reason){
        answer=`<p role="status">${h(reason)} Checking the pinned source…</p>`;render();
@@ -440,7 +459,15 @@ root.addEventListener('submit',async e=>{
          answer=`<p class="notice" role="alert">${h(reason)}${hint} Source unavailable. No lines could be verified. Use Read pinned source to retry or <a href="${srcLink(current,path)}" target="_blank" rel="noreferrer">open the file on GitHub</a>.</p>`;
          return;
        }
-       result=sourceReview(path,lines,prompt);
+       result=sourceReview(path,lines,prompt,chosenStyle);
+       if(!localOnly && device==='available'){
+         answer='<p role="status">Reviewing the pinned source on this device…</p>';render();
+         const evidence=/\b(?:lines?\s*|L)\d+/i.test(prompt)?result.sources:deviceEvidence(lines,result.sources);
+         const generated=await deviceReview(message,evidence).catch(()=>null);
+         if(token!==aiToken)return;
+         if(generated){result=generated;onDevice=true}
+         else reason='On-device AI could not provide a cited answer.';
+       }
      }
      const sources            =result?.sources;
      if(typeof result?.answer!=='string'||!result.answer.trim()||!Array.isArray(sources)||!sources.length||
@@ -450,9 +477,9 @@ root.addEventListener('submit',async e=>{
        throw Error('This response had no usable citations for the selected file. Try a narrower question.');
      }
      reviews.unshift({prompt,original:result.answer,draft:result.answer,sources,
-       origin:reason?'Source review · no AI':'AI answer',requestKey:reason?undefined:message});
+       origin:onDevice?'On-device AI':reason?'Source review · no AI':'AI answer',requestKey:onDevice?"device:"+message:reason?undefined:key});
      activeReview=0;
-     answer=reason?`<p class="notice" role="status">${h(reason)} Showing a local source review.</p>`:
+     answer=onDevice?'<p role="status">Generated on this device. Check the cited source below.</p>':reason?`<p class="notice" role="status">${h(reason)} Showing a local source review.</p>`:
        '<p role="status">Answer ready. Review the cited lines below.</p>';
    }catch(err){
      if(token===aiToken)answer=`<p role="alert" class="notice">${h((err         ).message)}</p>`;
@@ -466,6 +493,11 @@ root.addEventListener('submit',async e=>{
 });
 readLocation();
 render();
+deviceStatus().then(state=>{
+  device=state;
+  const panel=root.querySelector             ('#deviceControl');
+  if(panel && !aiBusy)panel.innerHTML=deviceControl();
+});
 request('./featured.json').then(r=>{if(sequence===0){report=r;render()}}).catch(()=>{if(sequence===0){error='Enter a repository URL to begin.';render()}});
 
 

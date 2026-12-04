@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {sourceReview,slug,buckets,signals,safe,loadRepo} from '../src/model.ts';
+import {deviceEvidence,deviceReview,sourceReview,slug,buckets,signals,safe,loadRepo} from '../src/model.ts';
 test('URL allowlist rejects userinfo, ports, extra paths, and traversal',()=>{
   for(const url of ['https://github.com.evil.test/a/b','https://github.com/x/..','https://a@github.com/x/y','https://github.com/a/b?x','https://github.com:443/a/b','https://github.com/a/b/tree/main']) assert.throws(()=>slug(url));
   assert.equal(slug(' https://github.com/deep/my-app.git/ '),'deep/my-app');
@@ -62,4 +62,40 @@ test('source review cites only exact ranges and rejects invalid requests',()=>{
   for(const q of ['lines 0-1','L3-L2','line 5','lines 1-101'])assert.throws(()=>sourceReview('sum.js',lines,q));
   assert.match(sourceReview('sum.js',lines,'Explain this file').answer,/declares sum/);
   assert.throws(()=>sourceReview('.eslintrc.js',['// rules: {}'],'Explain this file'));
+});
+
+test('Plan tests recognizes the six-line destructuring example without assuming types',()=>{
+  const lines=["'use strict';",'','const {','  es5Paths,','  esNextPaths,',"} = require('./scripts/shared/pathsByLanguageVersion');"];
+  const review=sourceReview('.eslintrc.js',lines,'About lines 1-6, Lines 1–6 from .eslintrc.js','Plan tests');
+  assert.match(review.answer,/es5Paths, esNextPaths/);
+  assert.match(review.answer,/Omit es5Paths/);
+  assert.match(review.answer,/undefined/);
+  assert.match(review.answer,/not run/);
+  assert.equal(review.sources[0].excerpt,lines.join('\n'));
+  assert.doesNotMatch(sourceReview('a.js',['const {x=3} = require("file");'],'line 1','Plan tests').answer,/Omit/);
+  assert.doesNotMatch(sourceReview('a.js',lines,'lines 1-6').answer,/Proposed tests/);
+});
+test('device review validates absolute line references and releases every session',async()=>{
+  let released=0,created=0,response='L7 reads the input.';
+  const refs=[{path:'a.js',start:7,end:8,excerpt:'const x = input;\nreturn x;'}];
+  const original=globalThis.LanguageModel;
+  globalThis.LanguageModel={availability:async()=>'available',create:async()=>{
+    created++;
+    return {prompt:async text=>{assert.equal(JSON.parse(text).evidence[0].firstLine,7);return response},destroy(){released++}};
+  }};
+  try{
+    assert.equal((await deviceReview('Explain',refs)).answer,response);
+    for(response of ['See lines 7–12','No references','See L6-L8','See L7 and L10'])assert.equal(await deviceReview('Explain',refs),null);
+    globalThis.LanguageModel.availability=async()=>'downloadable';
+    assert.equal(await deviceReview('Explain',refs),null);
+    assert.equal(created,5);assert.equal(released,5);
+  }finally{if(original===undefined)delete globalThis.LanguageModel;else globalThis.LanguageModel=original}
+});
+
+test('on-device context stays within the pinned text and skips overlapping landmarks',()=>{
+  const lines=Array.from({length:15},(_,i)=>'text '+i);
+  const refs=[2,4,15].map(start=>({start,end:start,path:'file.ts',excerpt:lines[start-1]}));
+  const context=deviceEvidence(lines,refs);
+  assert.deepEqual(context.map(s=>[s.start,s.end]),[[2,13],[15,15]]);
+  for(const s of context)assert.equal(s.excerpt,lines.slice(s.start-1,s.end).join('\n'));
 });

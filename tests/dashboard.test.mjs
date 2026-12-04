@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 
 // Exercise the distributable without network access or a server.
-async function openDashboard(hash = '', fetch) {
+async function openDashboard(hash = '', fetch, LanguageModel) {
   const html = await readFile('Revlyth.html', 'utf8');
   const script = html.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
   const events = {};
@@ -22,7 +22,7 @@ async function openDashboard(hash = '', fetch) {
       focus() { focus = selector; },
     }),
   };
-  const context = {fetch, AbortSignal, atob, TextDecoder, Uint8Array,
+  const context = {fetch, LanguageModel, AbortSignal, atob, TextDecoder, Uint8Array,
     location,
     document: {
       querySelector: () => root,
@@ -240,4 +240,18 @@ test('manual source review skips AI and a later reply must agree with loaded sou
   assert.equal(calls,1);
   assert.match(app.root.innerHTML,/no usable citations/);
   assert.doesNotMatch(app.root.innerHTML,/Unverified claim/);
+});
+
+test('an installed browser model can recover a hosted rate limit, manual source mode stays model-free',async()=>{
+  let ai=0,cloud=0;
+  const app=await openDashboard('#spark',async url=>{
+    if(url!=='/api/explain')return eslintFile();
+    cloud++;return Response.json({detail:'Rate limited'},{status:429});
+  },{availability:async()=>'available',create:async()=>({prompt:async()=>{ai++;return 'L4 exports the configuration.'},destroy(){}})});
+  await ask(app,'Explain lines 4-5');
+  assert.match(app.root.innerHTML,/Generated on this device/);
+  assert.match(app.root.innerHTML,/L4 exports the configuration/);
+  await app.events.submit({target:{id:'explain'},submitter:{value:'source'},preventDefault(){}});
+  assert.match(app.root.innerHTML,/Source review · no AI/);
+  assert.equal(ai,1);assert.equal(cloud,1);
 });
