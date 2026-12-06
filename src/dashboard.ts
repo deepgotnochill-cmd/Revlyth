@@ -78,6 +78,52 @@ function languages(r:Report){
  return `<section class="panel"><div class="panelhead"><h3>${ic('code')} Languages</h3></div><p>Share of repository code by bytes</p><div class="langbody"><div class="donut" style="background:conic-gradient(${gradient})"><div><b>${entries.length}</b><small>languages</small></div></div><div class="langkey" role="list" aria-label="Language shares">${rows.map(([k,n],i)=>`<div role="listitem" title="${n.toLocaleString()} bytes"><i style="background:${colors[i]}"></i><span>${h(k)}</span><b>${(100*n/total).toFixed(1)}%</b></div>`).join('')}</div></div></section>`;
 }
 const srcLink=(r:Report,path:string,type='blob')=>h(r.url+'/'+type+'/'+r.head+'/'+path.split('/').map(encodeURIComponent).join('/'));
+type ChangedFile = {filename:string; previous_filename?:string; status:string; additions:number; deletions:number; patch?:string};
+type Comparison = {ahead_by:number; behind_by:number; files:ChangedFile[]};
+let compareBase='', compareHead='', comparison:Comparison|null=null, compareError='', comparing=false, comparisonVersion=0;
+
+function resetComparison(){
+ comparisonVersion++;
+ comparison=null;
+ compareError='';
+ comparing=false;
+}
+
+function comparisonPanel(r:Report){
+ if(r.commits.length<2)return '<section class="panel"><h3>Compare revisions</h3><p>This report needs two commits to show a comparison.</p></section>';
+ if(!compareBase)compareBase=r.commits[1].sha;
+ if(!compareHead)compareHead=r.commits[0].sha;
+ const options=(selected:string)=>r.commits.map(c=>`<option value="${h(c.sha)}" ${selected===c.sha?'selected':''}>${h(c.sha.slice(0,7))} · ${h(c.message)}</option>`).join('');
+ const url=r.url+'/compare/'+compareBase+'...'+compareHead;
+ let result='';
+ if(comparison){
+   const files=comparison.files;
+   result=`<div class="diffResult"><div class="panelhead"><h4>Changed files (${files.length}${files.length===300?'+':''})</h4><a href="${h(url)}" target="_blank" rel="noreferrer">Full comparison ↗</a></div>
+   <p>Head is ${comparison.ahead_by} ahead and ${comparison.behind_by} behind the base.</p>
+   ${files.length===300?'<p>GitHub returned its 300-file limit. Open the full comparison for the complete scope.</p>':''}
+   ${files.length?'':'<p>GitHub returned no changed files for this comparison.</p>'}
+   ${files.map(f=>`<details class="diffFile"><summary><span class="diffStatus">${h(f.status)}</span><b>${h(f.filename)}</b><span class="lineCounts">+${f.additions} / −${f.deletions}</span></summary>
+     ${f.previous_filename?`<p>Previously ${h(f.previous_filename)}</p>`:''}
+     ${f.patch?`<pre aria-label="Patch excerpt">${f.patch.split('\n').slice(0,60).map(line=>`<span class="${line.startsWith('+')?'added':line.startsWith('-')?'removed':''}">${h(line)}</span>`).join('\n')}</pre><small>Showing up to 60 lines of the returned patch.</small>`:'<p>GitHub supplied no inline patch for this file.</p>'}
+   </details>`).join('')}</div>`;
+ }
+ return `<section class="panel revisionCompare"><h3>${ic('branch')} Compare revisions</h3><p>Pick two commits to inspect the files and lines changed since their common ancestor.</p>
+ <div class="diffControls"><label>Base commit<select id="compareBase">${options(compareBase)}</select></label><label>Head commit<select id="compareHead">${options(compareHead)}</select></label>
+ <button class="primary" data-compare ${comparing||compareBase===compareHead?'disabled':''}>${comparing?'Comparing…':'Compare commits'}</button></div>
+ <div aria-live="polite">${compareBase===compareHead?'<p>Select two different commits.</p>':''}${compareError?`<p class="notice" role="alert">${h(compareError)}</p>`:''}${result}</div></section>`;
+}
+
+async function compareRevisions(r:Report){
+ if(comparing || compareBase===compareHead)return;
+ const version=++comparisonVersion;
+ comparing=true; compareError=''; comparison=null; render();
+ try{
+   const data=await request('https://api.github.com/repos/'+slug(r.url)+'/compare/'+encodeURIComponent(compareBase)+'...'+encodeURIComponent(compareHead)+'?per_page=1');
+   if(!Array.isArray(data.files))throw Error('GitHub returned no file list for this comparison.');
+   if(version===comparisonVersion)comparison=data;
+ }catch(err){if(version===comparisonVersion)compareError=(err as Error).message}
+ finally{if(version===comparisonVersion){comparing=false;render();if(view==='activity')root.querySelector<HTMLElement>('[data-compare]')?.focus({preventScroll:true})}}
+}
 function commitList(r:Report,limit:number){return `<section class="panel list"><div class="panelhead"><h3>${ic('branch')} Recent commits</h3>${limit===4?'<button data-view="activity" class="textbtn">View activity</button>':''}</div>${r.commits.slice(0,limit).map(c=>`<div class="row"><a class="hash" href="${h(r.url)}/commit/${h(c.sha)}" target="_blank" rel="noreferrer">${h(c.sha.slice(0,7))}</a><span>${h(c.message)}</span><small>${date(c.date)}</small></div>`).join('')||'<p>No commits in this repository.</p>'}</section>`}
 function evidence(r:Report){return `<section class="panel"><h3>${ic('insight')} Maintenance signals</h3><p>Evidence from the inspected revision</p>${signals(r).map(s=>`<div class="signal"><span>${h(s.name)}</span><small class="${s.path?'found':''}">${s.path?'Detected':s.uncertain?'Partial tree':'No match'}</small></div>`).join('')}</section>`}
 function projectMap(r:Report){
@@ -316,7 +362,7 @@ function render(){
  const entering = view !== lastRenderedView;
  lastRenderedView = view;
  const r=report,title=nav.find(n=>n[0]===view)![1];
- const body=view==='person'?developer():!r?'':view==='overview'?`<section class="reportOverview" aria-label="Repository overview">${head()}${stats(r)}<div class="charts">${activity(r)}${languages(r)}</div><div class="lower">${commitList(r,4)}${evidence(r)}</div></section>`:`${head()}${view==='activity'?activity(r)+commitList(r,100):view==='folder'?projectMap(r)+toolPanel(r)+explorer(r):view==='book'?docs(r):view==='spark'?ai(r):recommendations(r)}`;
+ const body=view==='person'?developer():!r?'':view==='overview'?`<section class="reportOverview" aria-label="Repository overview">${head()}${stats(r)}<div class="charts">${activity(r)}${languages(r)}</div><div class="lower">${commitList(r,4)}${evidence(r)}</div></section>`:`${head()}${view==='activity'?activity(r)+comparisonPanel(r)+commitList(r,100):view==='folder'?projectMap(r)+toolPanel(r)+explorer(r):view==='book'?docs(r):view==='spark'?ai(r):recommendations(r)}`;
  root.innerHTML=`${sidebar()}<button class="scrim" aria-label="Close navigation" data-dismiss></button><div class="shell"><header><button id="toggle" aria-controls="side" aria-expanded="${document.body.classList.contains('menuopen')}" aria-label="Toggle navigation"><span class="menuDots" aria-hidden="true">⠿</span></button><button class="mastBrand" data-view="overview" aria-label="Revlyth overview">Revlyth</button><span class="breadcrumb">${h(title)}</span><button class="topbrand" data-search>${ic('scan',15)} Analyze repository <kbd>/</kbd></button></header><div class="content ${entering?'enterView':''}">${view==='overview'&&(featured||showSearch)?hero():view==='person'?'':`<div class="eyebrow">REPOSITORY WORKSPACE</div><h1 class="pageh">${h(title)}</h1>`}${error?`<div class="notice" role="alert">${h(error)}</div>`:''}${body||(!error?'<div class="notice" role="status">Loading repository evidence…</div>':'')}${r&&view!=='person'?`<details class="scope"><summary>Analysis scope & sources</summary><p>${r.commits.length} sampled commits · ${r.files.length} indexed paths · ${r.truncated?'partial tree':'complete returned tree'}. Open items include issues and pull requests.</p>${(r.notes||[]).map(n=>`<p>${h(n)}</p>`).join('')}<a href="${h(r.url)}" target="_blank" rel="noreferrer">View repository on GitHub</a></details>`:''}<footer>Revlyth <span>Made by <button data-view="person">Deep Datta Chaudhury</button></span></footer></div></div>`;
 }
 function closeMenu(){
@@ -375,6 +421,7 @@ root.addEventListener('keydown',e=>{
  }
 });
 root.addEventListener('click',async e=>{const t=(e.target as Element).closest<HTMLElement>('button');if(!t)return;
+ if(t.hasAttribute('data-compare') && report){await compareRevisions(report);return}
  if(t.hasAttribute('data-scan') && report){await scanImports(report);return}
  if(t.dataset.attach && suggestions.some(s=>s.path===t.dataset.attach) && !attached.includes(t.dataset.attach)){
    setContext([...attached,t.dataset.attach]);return;
@@ -472,7 +519,8 @@ root.addEventListener('click',async e=>{const t=(e.target as Element).closest<HT
  if(t.dataset.dir!==undefined){dir=t.dataset.dir;fileSearch='';render()}
 });
 root.addEventListener('input',e=>{const t=e.target as HTMLInputElement;if(t.id==='draft' && reviews[activeReview])reviews[activeReview].draft=t.value;if(t.id==='repo')query=t.value;if(t.id==='question')question=t.value;if(t.id==='filter'){fileSearch=t.value;if(report){const template=document.createElement('template');template.innerHTML=explorer(report);const rows=template.content.querySelector('#files');if(rows)root.querySelector('#files')?.replaceChildren(...Array.from(rows.childNodes))}}});
-root.addEventListener('change',e=>{const t=e.target as HTMLSelectElement;if(t.id==='styleChoice')styleIndex=Number(t.value);
+root.addEventListener('change',e=>{const t=e.target as HTMLSelectElement;if(t.id==='compareBase'||t.id==='compareHead'){resetComparison();if(t.id==='compareBase')compareBase=t.value;else compareHead=t.value;render();root.querySelector<HTMLElement>('#'+t.id)?.focus({preventScroll:true});return}
+ if(t.id==='styleChoice')styleIndex=Number(t.value);
  if(t.id==='attachFile' && t.value && t.value!==selected && !attached.includes(t.value) &&
     [...(report?.files||[]),...extras].some(f=>f.path===t.value && reviewable(f)))setContext([...attached,t.value]);
  if(t.id==='history'){activeReview=Number(t.value);answer='';render();root.querySelector<HTMLElement>('#history')?.focus()}
@@ -505,7 +553,7 @@ root.addEventListener('submit',async e=>{
    try{
      const next=await loadRepo(query.trim(),api);
      if(seq!==sequence)return;
-     report=next;featured=false;showSearch=false;dir='';fileSearch='';selectSource('');
+     resetComparison();compareBase='';compareHead='';report=next;featured=false;showSearch=false;dir='';fileSearch='';selectSource('');
      busy=false;navigate('overview');
    }catch(err){
      busy=false;error=(err as Error).message+(report?' The previous report is still displayed.':'');render();
