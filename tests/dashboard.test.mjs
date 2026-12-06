@@ -320,3 +320,17 @@ test('changing files during a trace discards delayed reads before any AI request
   assert.equal(calls,0);
   assert.doesNotMatch(app.root.innerHTML,/class="traceFile"|class="traceAnswer"|Checking source/);
 });
+
+test('revision comparison requests pinned commits and escapes patch content',async()=>{
+  let requested;
+  const app=await openDashboard('#activity',async url=>{
+    requested=url;
+    return Response.json({ahead_by:1,behind_by:0,files:[{filename:'client.ts',status:'modified',additions:1,deletions:0,patch:'+<script>alert(1)</script>'}]});
+  });
+  assert.match(app.root.innerHTML,/Compare revisions/);
+  await app.events.click({target:{closest:()=>({dataset:{},hasAttribute:k=>k==='data-compare'})}});
+  assert.match(requested,/\/compare\/[a-f0-9]{40}\.\.\.[a-f0-9]{40}/);
+  assert.match(app.root.innerHTML,/Changed files \(1\)/);
+  assert.match(app.root.innerHTML,/&lt;script&gt;/);
+  assert.doesNotMatch(app.root.innerHTML,/<script>alert/);
+});
