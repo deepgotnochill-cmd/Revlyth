@@ -364,3 +364,4 @@ header{background:#141414}.topbrand{font-size:13px;color:#c9c9c9;border:1px soli
 .diffFile .removed { color:#ecadae; }
 @media(prefers-reduced-motion:no-preference){ .diffResult,.diffFile[open] pre { animation:workspace-arrival .25s ease-out both; } }
 @media(max-width:700px){ .diffControls {grid-template-columns:minmax(0,1fr)} .diffFile summary {flex-wrap:wrap} }
+.changeEntry{display:inline-flex;align-items:center;gap:16px;margin:0 0 16px;padding:9px 14px;border:1px solid currentColor;border-radius:4px;color:inherit;font-weight:700;text-decoration:none}.changeEntry span{font-size:.8rem;font-weight:400}.changeEntry:focus-visible{outline:3px solid #469e92;outline-offset:3px}

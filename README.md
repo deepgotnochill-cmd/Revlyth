@@ -4,6 +4,30 @@
 
 Revlyth is a public GitHub repository analyzer by **Deep Datta Chaudhury**. Explore commit activity, language composition, project structure, documentation and maintenance evidence. Open a commit or file to verify a finding. Use the Investigation desk to read a source file at the analyzed commit and follow a question back to its cited lines.
 
+## What changed?
+
+Compare branches, tags or commit SHAs in a public GitHub repository. The Pages dashboard links to **What changed?** above the analyzer. The comparison also has a direct entry point at `changes.html` under the site's project URL.
+
+![Actual comparison result showing the Revlyth snapshot, suggested first file, directory breakdown and evidence table](docs/what-changed.png)
+
+### A 30-second walkthrough
+
+| Time | Action | What to look for |
+| --- | --- | --- |
+| 0–5s | From the dashboard, open **What changed?** and choose **Try it on Revlyth**. | The badge identifies the bundled snapshot and its UTC capture date. |
+| 5–15s | Read the takeaway and expand **How this file was selected**. | There are 18 changed files. Four are under `public/`. The guide suggests `api/main.py` and links to the pinned file. |
+| 15–25s | Filter the evidence by `src/` and sort by deletions. | Three paths remain. Each filename opens its source. The summary continues to describe the full comparison. |
+| 25–30s | Open **Full GitHub comparison**. | Inspect the same immutable revision range on GitHub. To try your own, enter a repository, base and head and choose **Compare live**. |
+
+### Comparison data flow and limits
+
+- **Bundled snapshot.** The browser reads [the checked-in fixture](public/change-snapshot.json). Captured on 2026-12-07 UTC from the local Git objects with `git diff --name-status` and `git diff --numstat` between a parent and its direct child. [The source comparison](https://github.com/deepgotnochill-cmd/Revlyth/compare/54b5a6f53e33754da17a889b314fd4dcd4f1d5b7...4368341a87b2447ce6ebc3cfc568f45eb5a2fa46) and the fixture record both full SHAs. This example includes generated dashboard and standalone files in the totals.
+- **Live.** Anonymous browser requests resolve each ref to a SHA and fetch the first page of GitHub's three-dot comparison. The file list describes differences between the common ancestor and head. Deleted paths link to the common ancestor. Renamed paths display both names and link to the head. Both modes use the same deterministic summarizer.
+- **Coverage.** [GitHub's comparison endpoint](https://docs.github.com/en/rest/commits/commits#compare-two-commits) can return at most 300 files. A capped, malformed or missing list is marked incomplete. Unknown line counts display as a dash and are excluded from the known sums. GitHub may report zero for binary changes and omit the patch. Counts alone cannot establish whether a file is binary, how long the work took, its quality or its risk.
+- **Reading order.** Count changed paths by top-level directory, using the new path for a rename. Display up to six groups. Prefer a surviving path under `src/`, `api/` or `app/`, then a test or script, then other paths. Break ties alphabetically by full path. This heuristic gives a reproducible starting point and can miss a more informative file in an unfamiliar layout.
+- **Optional explanation.** Browsers with an already available on-device LanguageModel may explain the findings using links to the pinned comparison and suggested file. The summary, table and links require no model, backend, downloads or API key. AI prose can be wrong. The analyzer's separate server-backed Investigation desk is unchanged.
+- **Failure behavior.** An invalid ref, unavailable repository, network failure or exhausted quota clears the previous comparison and displays an error. Only the snapshot button loads sample data. The standalone HTML analyzer keeps its existing offline workflow. The comparison requires serving the static files together over HTTP.
+
 ## Open the demo
 
 [Launch Revlyth](https://deepgotnochill-cmd.github.io/Revlyth/) to analyze a public repository in your browser. This edition uses anonymous GitHub REST requests and requires no API key. Open Investigation desk, select a source file, and ask a question without signing in. The public demo shares 20 AI review attempts per UTC day.

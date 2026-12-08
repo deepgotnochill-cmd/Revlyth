@@ -1,0 +1,120 @@
+{
+  "mode": "Bundled snapshot",
+  "captured": "2026-12-07",
+  "repo": "deepgotnochill-cmd/Revlyth",
+  "base": "54b5a6f53e33754da17a889b314fd4dcd4f1d5b7",
+  "head": "4368341a87b2447ce6ebc3cfc568f45eb5a2fa46",
+  "ancestor": "54b5a6f53e33754da17a889b314fd4dcd4f1d5b7",
+  "source": "https://github.com/deepgotnochill-cmd/Revlyth/compare/54b5a6f53e33754da17a889b314fd4dcd4f1d5b7...4368341a87b2447ce6ebc3cfc568f45eb5a2fa46",
+  "status": "ahead",
+  "files": [
+    {
+      "filename": "README.md",
+      "status": "modified",
+      "additions": 10,
+      "deletions": 0
+    },
+    {
+      "filename": "Revlyth.html",
+      "status": "modified",
+      "additions": 318,
+      "deletions": 19
+    },
+    {
+      "filename": "api/main.py",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 1
+    },
+    {
+      "filename": "api/rag.py",
+      "status": "modified",
+      "additions": 65,
+      "deletions": 11
+    },
+    {
+      "filename": "api/trace.py",
+      "status": "added",
+      "additions": 89,
+      "deletions": 0
+    },
+    {
+      "filename": "hosted.py",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 1
+    },
+    {
+      "filename": "public/dashboard.css",
+      "status": "modified",
+      "additions": 25,
+      "deletions": 0
+    },
+    {
+      "filename": "public/dashboard.js",
+      "status": "modified",
+      "additions": 144,
+      "deletions": 18
+    },
+    {
+      "filename": "public/model.js",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 1
+    },
+    {
+      "filename": "public/trace.js",
+      "status": "added",
+      "additions": 144,
+      "deletions": 0
+    },
+    {
+      "filename": "scripts/assets.mjs",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 5
+    },
+    {
+      "filename": "scripts/standalone.mjs",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 4
+    },
+    {
+      "filename": "src/dashboard.ts",
+      "status": "modified",
+      "additions": 146,
+      "deletions": 20
+    },
+    {
+      "filename": "src/model.ts",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 1
+    },
+    {
+      "filename": "src/trace.ts",
+      "status": "added",
+      "additions": 144,
+      "deletions": 0
+    },
+    {
+      "filename": "tests/dashboard.test.mjs",
+      "status": "modified",
+      "additions": 65,
+      "deletions": 0
+    },
+    {
+      "filename": "tests/test_trace.py",
+      "status": "added",
+      "additions": 72,
+      "deletions": 0
+    },
+    {
+      "filename": "tests/trace.test.mjs",
+      "status": "added",
+      "additions": 54,
+      "deletions": 0
+    }
+  ]
+}
