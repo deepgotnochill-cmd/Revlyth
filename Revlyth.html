@@ -735,7 +735,7 @@ const h=safe;
 
 const root=document.querySelector             ('#devlens') ;
 const api=(root.dataset.api||'').replace(/\/$/,'');
-const explainApi = location.origin === 'https://deepgotnochill-cmd.github.io' ? 'https://devlens-review.onrender.com/public' : api;
+const explainApi = location.origin === 'https://deepgotnochill-cmd.github.io' ? 'https://revlyth-ai.dattachaudhurydeep17.workers.dev' : api;
 const paths                      ={
  lens:'<path d="M12 2 22 8v8l-10 6-10-6V8z M2 8l10 6 10-6 M12 14v8"/>',
  overview:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
@@ -1331,17 +1331,106 @@ root.addEventListener('submit',async e=>{
      }
      if(explainApi && !localOnly && !useDevice){
        try{
-         result=await request(explainApi+'/explain',{
-           method:'POST',headers:{'Content-Type':'application/json'},
-           body:JSON.stringify({url:current.url,revision:current.head,path,question:message,spans:trace?.sources.map(({path,start,end})=>({path,start,end}))})
-         });
+         const cloudEndpoint='https://revlyth-ai.dattachaudhurydeep17.workers.dev';
+
+        if(explainApi===cloudEndpoint){
+          let evidence            ;
+
+          if(trace){
+            evidence=trace.sources;
+          }else{
+            const data=lines||await readIndexedFile(current,path);
+
+            if(token!==aiToken)return;
+
+            lines=data;
+
+            const review=sourceReview(
+              path,data,prompt,chosenStyle
+            );
+
+            evidence=/\b(?:lines?\s*|L)\d+/i.test(prompt)
+              ?review.sources
+              :deviceEvidence(data,review.sources);
+          }
+
+          if(
+            !evidence.length ||
+            evidence.length>12 ||
+            evidence.reduce((n,s)=>n+s.excerpt.length,0)>12000
+          ){
+            throw Error('Source evidence exceeds cloud AI limits.');
+          }
+
+          answer='<p role="status">Revlyth AI is analyzing your repository...</p>';
+          render();
+
+          const response=await fetch(cloudEndpoint+'/explain',{
+            method:'POST',
+            headers:{
+              'Content-Type':'application/json'
+            },
+            body:JSON.stringify({
+              question:message,
+              sources:evidence
+            }),
+            signal:AbortSignal.timeout(12000)
+          });
+
+          if(token!==aiToken)return;
+
+          if(!response.ok){
+            throw Error(
+              response.status===429
+                ?'AI request limit reached.'
+                :'Cloud AI temporarily unavailable.'
+            );
+          }
+
+          const generated=await response.json();
+
+          if(token!==aiToken)return;
+
+          if(
+            typeof generated.answer!=='string' ||
+            !generated.answer.trim() ||
+            !Array.isArray(generated.sources) ||
+            generated.sources.length!==evidence.length ||
+            !generated.sources.every((s          ,i       )=>
+              s.path===evidence[i].path &&
+              s.start===evidence[i].start &&
+              s.end===evidence[i].end &&
+              s.excerpt===evidence[i].excerpt
+            )
+          ){
+            throw Error('AI source verification failed.');
+          }
+
+          result={
+            answer:generated.answer,
+            sources:evidence
+          };
+
+        }else{
+          result=await request(explainApi+'/explain',{
+            method:'POST',
+            headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({
+              url:current.url,
+              revision:current.head,
+              path,
+              question:message,
+              spans:trace?.sources.map(({path,start,end})=>({path,start,end}))
+            })
+          });
+        }
          if(trace && !verifyTrace(result,trace.sources))reason='The hosted answer did not match the selected excerpts.';
        }catch(err){
          const error=err                            ;
          if(error.status && error.status!==429 && error.status<500)throw err;
          reason=error.status?error.message:'Could not reach the AI service.';
        }
-     }else reason=localOnly?'AI skipped.':useDevice?'On-device review requested.':'Hosted AI is offline in this preview.';
+     }else reason=localOnly?'AI skipped.':useDevice?'On-device review requested.':'Cloud AI is unavailable in this preview.';
      if(token!==aiToken)return;
      if(reason && trace){
        result=trace;
