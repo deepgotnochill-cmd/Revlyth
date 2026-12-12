@@ -68,3 +68,13 @@ async function load(sample){
 $('#sample').onclick=()=>load(true);
 $('form').onsubmit=e=>{e.preventDefault();load(false)};
 $('#filter').oninput=rows;$('#sort').onchange=rows;
+
+if(location.hash==='#sample')load(true);
+
+document.addEventListener('keydown',event=>{
+  if((event.key==='/'&&!event.target.closest('input,select,textarea,[contenteditable]'))||
+     ((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='k')){
+    event.preventDefault();
+    $('#repo').focus();
+  }
+});

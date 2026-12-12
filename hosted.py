@@ -55,7 +55,7 @@ def health():
 @app.get("/", response_class=HTMLResponse)
 def dashboard():
     page = (ROOT / "Revlyth.html").read_text(encoding="utf-8")
-    return page.replace('id="devlens"', 'id="devlens" data-api="/api"', 1)
+    return page.replace('id="revlyth"', 'id="revlyth" data-api="/api"', 1)
 
 
 app.mount("/api", api)

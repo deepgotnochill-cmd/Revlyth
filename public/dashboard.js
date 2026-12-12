@@ -4,7 +4,7 @@ import {importLinks,traceEvidence,verifyTrace} from './trace.js';
 
 
 
-const root=document.querySelector             ('#devlens') ;
+const root=document.querySelector             ('#revlyth') ;
 const api=(root.dataset.api||'').replace(/\/$/,'');
 const explainApi = location.origin === 'https://deepgotnochill-cmd.github.io' ? 'https://revlyth-ai.dattachaudhurydeep17.workers.dev' : api;
 const paths                      ={
@@ -27,7 +27,7 @@ const paths                      ={
  insight:'<path d="M8 16c0-2-3-3-3-7a7 7 0 0 1 14 0c0 4-3 5-3 7z M9 19h6m-5 3h4"/>',
  link:'<path d="M14 3h7v7m0-7L10 14m0-9H4v15h15v-6"/>'
 };
-const ic=(key       ,n=18)=>`<svg aria-hidden="true" width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${paths[key]||''}</svg>`;
+const ic=(key       ,n=18)=>`<svg aria-hidden="true" width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${paths[key]||''}</svg>`;
 const nav=[['overview','Overview'],['activity','Commit activity'],['folder','File explorer'],['book','Documentation'],['spark','Investigation desk'],['insight','Recommendations'],['person','Meet the developer']];
 const compact=(n       )=>Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(n);
 const date=(s       )=>new Date(s).toLocaleDateString('en',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
@@ -35,13 +35,13 @@ const colors=['#357fb2','#b96249','#398875','#9266a9'];
 let report            =null,view='overview',featured=true,busy=false,error='',days=14,dir='',answer='',question='',selected='',aiBusy=false,aiToken=0,query='',fileSearch='';
 function brand(){return `<span class="brandmark"><svg width="36" height="36" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" rx="9" fill="#242424"/><path fill="#dadada" fill-rule="evenodd" d="M9 32V8h13a8 8 0 0 1 3 15l8 9h-8l-9-11v11zm7-18v5h6a2.5 2.5 0 0 0 0-5z"/><path d="m24 26 8-6" stroke="#dadada" stroke-width="4"/></svg></span><span>Revlyth</span>`}
 function sidebar(){return `<aside id="side"><div class="brand">${brand()}</div><div class="sidebody">${nav.map(([id,label],i)=>`${i===0?'<p class="navgroup">WORKSPACE</p>':i===4?'<p class="navgroup">INTELLIGENCE</p>':i===6?'<p class="navgroup">ABOUT</p>':''}<button data-view="${id}" class="nav ${view===id?'active':''}" ${view===id?'aria-current="page"':''}>${ic(id)}${label}</button>`).join('')}</div><button class="signature" data-view="person"><img src="./deep.jpg" alt=""><span><b>Deep Datta Chaudhury</b><small>Platform developer</small></span></button></aside>`}
-// Keep the opening outside the report so fetching data cannot replay the drop.
+// Keep the skip link outside the report so it survives data refreshes.
 let opening             =null;
 if(!location.hash){
- root.insertAdjacentHTML('beforebegin',`<section class="opening" aria-label="Welcome to Revlyth"><div class="openingBrand">${brand()}</div><a class="enterSite" href="#devlens">Scroll to explore <span aria-hidden="true">↓</span></a></section>`);
+ root.insertAdjacentHTML('beforebegin',`<a class="opening" href="#revlyth">Scroll to explore</a>`);
  opening=root.previousElementSibling;
 }
-let showSearch=false;
+let showSearch=!location.hash||location.hash==='#revlyth';
 let plate=0;
 function launchEvidence(){
  if(!report)return '';
@@ -56,20 +56,76 @@ function launchEvidence(){
  const page=pages[plate];
  return `<aside class="launchEvidence plate plate${plate}" aria-label="Repository field guide" aria-roledescription="carousel" tabindex="0">
  <div class="plateNav"><span>FIELD GUIDE　/　0${plate+1} OF 03</span><div><button data-step="-1" aria-label="Previous slide">←</button><button data-step="1" aria-label="Next slide">→</button></div></div>
- <div class="printArt" aria-hidden="true"></div><div class="plateText" aria-live="polite"><h2>${page.title}</h2><p>${h(report.full_name)} · ${h(report.head.slice(0,7)||'empty repository')}</p>${page.body}</div></aside>`;
+ <div class="printArt" aria-hidden="true">${art(plate)}</div><div class="plateText" aria-live="polite"><h2>${page.title}</h2><p>${h(report.full_name)} · ${h(report.head.slice(0,7)||'empty repository')}</p>${page.body}</div></aside>`;
 }
-function hero(){return `<section class="hero launch"><div class="heroContent">
-  <h1><span class="headlineLine">Read between</span><span class="headlineLine">the commits.</span></h1>
-  <p>A field guide to public code. Trace a change from its commit to the lines behind it.</p>
-  ${location.protocol==='file:'?'':'<a class="changeEntry" href="./changes.html">What changed? <span>Compare two revisions →</span></a>'}
-  <form id="analyze" aria-busy="${busy}"><label class="urlfield">${ic('github',19)}<input id="repo" type="text" aria-label="Public GitHub repository URL" placeholder="https://github.com/owner/repository" required maxlength="300" value="${h(query)}"></label><button class="primary" ${busy?'disabled':''}>${ic('scan',17)}${busy?'Analyzing…':'Analyze'}</button></form>
-  <div class="samples"><span>Try a repo</span>${['pallets/flask','deepgotnochill-cmd/cpp-practice'].map(n=>`<button data-sample="${n}" ${busy?'disabled':''}>${n}</button>`).join('')}</div></div><div class="mastFoot"><span>Repository intelligence</span><button data-view="person">Deep Datta Chaudhury ↗</button></div></section>${launchEvidence()}<nav class="journeys" aria-label="Explore this report"><button data-view="activity">${ic('activity')}<b>Trace activity</b><small>See when the code changed</small></button><button data-view="folder">${ic('folder')}<b>Explore files</b><small>Map folders and inspect tooling</small></button><button data-view="insight">${ic('insight')}<b>Plan improvements</b><small>Prepare a source-based review</small></button></nav>`}
+
+const changes=location.protocol==='file:'||root.dataset.portable?'https://deepgotnochill-cmd.github.io/Revlyth/changes.html':'./changes.html';
+function art(index       ){
+ const strokes=[
+ '<path d="M113 39h92l45 45v119H113zM205 39v45h45M137 114h76m-76 22h46m-46 22h65"/>',
+ '<path d="M38 120h284M88 120c50 0 28-64 90-64h40c46 0 21 64 75 64M90 120c50 0 28 60 90 60h38"/><g fill="#121214"><circle cx="88" cy="120" r="9"/><circle cx="180" cy="56" r="9"/><circle cx="180" cy="120" r="22"/><circle cx="293" cy="120" r="9"/><circle cx="218" cy="180" r="9"/></g><path d="M171 120h18m-9-9v18"/>',
+ '<path d="M180 70v45m-98 32v-32h196v32m-98-32v32M144 34h72v36h-72zM46 147h72v36H46zm98 0h72v36h-72zm98 0h72v36h-72z"/>'
+ ];
+ return `<svg viewBox="0 0 360 240" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">${Array.from({length:11},(_,i)=>`<g opacity="${.012+i*.007}" transform="translate(${-20+2*i} ${30-3*i})">${strokes[index]}</g>`).join('')}${strokes[index]}</svg>`;
+}
+function streams(){
+ return `<svg class="streams" aria-hidden="true" viewBox="0 0 1440 520" preserveAspectRatio="none" fill="none" stroke="white">${[0,1].map(i=>`<g transform="${i?'translate(1440 0) scale(-1 1)':''}">${Array.from({length:36},(_,n)=>`<path opacity="${.055+n*.003}" d="M-20 ${60+8*n} C220 ${74+7*n} 110 ${470-6*n} 530 505"/>`).join('')}<g fill="white"><circle cx="115" cy="250" r="3"/><circle cx="212" cy="380" r="2"/></g></g>`).join('')}</svg>`
+}
+const capabilities=[
+ ['lens','Architecture maps','Find the folders behind a feature.'],
+ ['branch','3-dot diffs','Compare changes from a common ancestor.'],
+ ['link','Import tracing','Resolve relative imports against the tree.'],
+ ['activity','Maintenance signals','Check for tests, docs and workflows.'],
+ ['scan','pgvector RAG','Retrieve relevant lines with the API enabled.'],
+ ['terminal','Static + Docker modes','Run in a browser or host the full stack.'],
+ ['file','Markdown export','Save review notes with source links.'],
+ ['eye','Zero-key snapshot mode','Explore a saved revision offline.'],
+ ['code','Keyboard-first UX','Press / or Ctrl K to switch repositories.']
+];
+const example='deepgotnochill-cmd/Revlyth';
+const diffRange='54b5a6f...4368341';
+const traceLine="import {importLinks,traceEvidence,verifyTrace} from './trace.ts';";
+function showcase(r       ){
+ const sha=h(r.head.slice(0,7)),repo=h(r.full_name);
+ const data=buckets(r.commits,new Date(r.analyzed_at),14);
+ const peak=Math.max(1,...data.map(b=>b.count));
+ const graph=data.map(b=>`<i title="${b.date} · ${b.count}" style="height:${Math.max(2,100*b.count/peak)}%"></i>`).join('');
+ const imports=importLinks({path:'src/dashboard.ts',lines:[traceLine]},new Set(['src/trace.ts']));
+ const panels=[
+ [`repos/${repo}`,`<div class="mini"><div>${ic('github')} ${repo}<small>${featured?'Saved snapshot':'Analyzed'} · ${sha}</small><strong>${compact(r.stars)} stars</strong>${r.files.length} paths indexed</div>${data.some(d=>d.count)?`<div class="columns" aria-label="14 days of sampled commits">${graph}</div>`:'<small>No sampled commits in 14 days.</small>'}</div>`],
+ [`repos/${example}/compare/${diffRange}`,`<small>Revlyth · saved comparison</small><pre>${diffRange}\n<b>+1308</b>  −81   /   18 files\napi/main.py    <b>+8</b>  −1</pre><a href="${changes}#sample">Inspect files →</a>`],
+ [`repos/${repo}/git/trees/${r.head}`,`<small>${repo} · ${sha}</small>${r.files.slice(0,5).map(f=>`<div>${ic(f.type==='tree'?'folder':'file',14)} ${h(f.path)}</div>`).join('')}<button data-view="folder">Explore files →</button>`],
+ [`repos/${example}/contents/src/dashboard.ts`,`<small>Revlyth · src/dashboard.ts:2</small><pre><b>import</b> { importLinks, traceEvidence, verifyTrace }\n  <b>from</b> './trace.ts'</pre>${imports.map(link=>`Resolved → ${h(link.path)}`).join('')}<br><button data-view="spark">Trace across files →</button>`]
+ ];
+ return `<section class="bezel" aria-label="Repository preview">
+ <div class="switch">${['Overview','Commit Diff','File Tree','Trace Imports'].map((name,i)=>`<button data-tab="${i}" aria-pressed="${i===0}">${name}</button>`).join('')}<i></i></div>
+ ${panels.map(([url,html],i)=>`<div class="screen" data-screen="${i}" ${i?'hidden':''}><div>${html}</div><div class="cli"><code><b>curl</b> https://api.github.com/${url}</code><button data-copy>Copy</button></div></div>`).join('')}</section>
+ <div class="duo">
+ <article><h2>Investigation desk</h2><p>Follow a symbol from its import to its definition.</p>
+ <details open><summary>Trace across files</summary>src/dashboard.ts → src/trace.ts</details>
+ <details><summary>Read pinned source</summary><code>${h(traceLine)}</code></details>
+ <details><summary>Explain code</summary>The dashboard imports the relative path resolver from trace.ts. <a href="https://github.com/${example}/blob/1fab2db/src/dashboard.ts#L2">[dashboard.ts:2]</a></details>
+ <button data-view="spark">Ask Revlyth ↗</button></article>
+ <article><h2>Revision diffs</h2><p>Revlyth · saved three-dot comparison</p><code>${diffRange}</code><strong>+1308 <span>−81</span></strong>
+ <details><summary>Open first · api/main.py</summary>Source paths rank above tests and documentation. Ties follow filename order.</details>
+ <a href="${changes}#sample">Open comparison ↗</a></article></div>
+ <section class="cap">${capabilities.map(([icon,title,copy])=>`<article>${ic(icon,22)}<h3>${title}</h3><p>${copy}</p></article>`).join('')}</section>${launchEvidence()}`;
+}
+function hero(){return `<section class="introStage">${streams()}<div>
+ <h1><span>Read between</span><span>the commits.</span></h1>
+ <p>Trace a change from a GitHub commit to the lines behind it.</p>
+  <form id="analyze" aria-busy="${busy}"><label class="urlfield">${ic('github',19)}<input id="repo" type="text" aria-label="Public GitHub repository URL" placeholder="GitHub repository URL" required maxlength="300" value="${h(query)}"></label><button class="primary" ${busy?'disabled':''}>${ic('scan',17)}${busy?'Analyzing…':'Analyze'}</button></form>
+  ${error?`<div class="notice" role="alert">${h(error)}</div>`:''}
+  <div class="samples"><span>Try a repo</span>${['pallets/flask','facebook/react','deepgotnochill-cmd/cpp-practice'].map(n=>`<button data-sample="${n}" ${busy?'disabled':''}>${n}</button>`).join('')}</div>
+ <a href="${changes}">Compare revisions →</a></div></section>${report?showcase(report):''}`}
 function head(){return report?`<div class="repohead"><div><div class="repoTitle"><span class="repoicon">${ic('github',21)}</span><h2>${h(report.full_name.split('/')[0])}<i> / </i><strong>${h(report.full_name.split('/')[1])}</strong></h2><span class="badge">Public</span></div><p>${h(report.description)}</p><div class="revision">${ic('branch',14)}<span>${h(report.default_branch)}</span>${report.head ? `<a href="${h(report.url)}/commit/${h(report.head)}" target="_blank" rel="noreferrer" aria-label="View analyzed commit ${h(report.head)}">${h(report.head.slice(0,7))} ${ic('link',12)}</a>` : ''}</div></div><div class="stamp"><span class="badge source">${ic('time',13)} ${featured?'Saved snapshot':'Analyzed'}</span><small>${date(report.analyzed_at)} UTC</small>${view==='overview' && report.files.some(reviewable)?`<button class="primary openDesk" data-view="spark">${ic('spark',15)} Ask Revlyth</button>`:''}</div></div>`:''}
 function stats(r       ){return `<div class="stats">${[['star','Stars',r.stars,'gold'],['branch','Forks',r.forks,'purple'],['issue','Open items',r.open_items,'green'],['eye','Watchers',r.watchers,'blue']].map(([key,label,val,color])=>`<article class="stat"><div><span class="metricicon ${color}">${ic(String(key),17)}</span><span>${label}</span></div><b title="${Number(val).toLocaleString()}">${compact(Number(val))}</b></article>`).join('')}</div>`}
 function activity(r       ){
  const data=buckets(r.commits,new Date(r.analyzed_at),days),max=Math.max(1,...data.map(d=>d.count)),x=(i       )=>36+i*458/(data.length-1),y=(n       )=>115-90*n/max;
+ const latest=Math.max(...r.commits.map(c=>Date.parse(c.date)).filter(t=>t<=Date.parse(r.analyzed_at)));
+ const empty=!data.some(d=>d.count);
  const pts=data.map((d,i)=>`${x(i)},${y(d.count)}`).join(' ');
- return `<section class="panel chartpanel"><div class="panelhead"><h3>${ic('activity')} Commit activity</h3><div class="period" role="group" aria-label="Activity period">${[7,14,30].map(n=>`<button data-days="${n}" aria-pressed="${n===days}">${n}D</button>`).join('')}</div></div><p>Sampled commits by day · UTC</p><svg viewBox="0 0 510 146" class="chart" role="group" aria-label="Daily commit counts from the retrieved sample">${[...new Set([0,Math.round(max/2),max])].map(n=>`<path d="M36 ${y(n)}H494" stroke="#343434" stroke-dasharray="3 5"/><text x="12" y="${y(n)+3}">${n}</text>`).join('')}<polygon points="36,115 ${pts} 494,115" fill="#286c68" fill-opacity=".19"/><polyline class="activityTrace" pathLength="1" points="${pts}" fill="none" stroke="#469e92" stroke-width="2.7" stroke-linejoin="round"/>${data.map((d,i)=>`<g class="sample-point" tabindex="0" role="img" aria-label="${d.date}, ${d.count} sampled commits"><rect x="${x(i)-7}" y="16" width="14" height="103" fill="transparent"/><g class="sample-tip" pointer-events="none"><line x1="${x(i)}" x2="${x(i)}" y1="22" y2="115" stroke="#cbcbcb" stroke-dasharray="3 4"/><circle cx="${x(i)}" cy="${y(d.count)}" r="4.5" fill="#469e92" stroke="#000" stroke-width="1.5"/><rect x="${Math.min(384,Math.max(8,x(i)-54))}" y="0" width="116" height="20" rx="5" fill="#363636"/><text x="${Math.min(384,Math.max(8,x(i)-54))+58}" y="14" text-anchor="middle">${d.date.slice(5)} · ${d.count} commits</text></g></g>`).join('')}${[0,Math.floor((days-1)/2),days-1].map((i,j)=>`<text x="${x(i)}" text-anchor="${['start','middle','end'][j]}" y="139">${date(data[i].date).split(',')[0]}</text>`).join('')}</svg><small class="legend"><i></i>Commits in retrieved history</small></section>`;
+ return `<section class="panel chartpanel"><div class="panelhead"><h3>${ic('activity')} Commit activity</h3><div class="period" role="group" aria-label="Activity period">${[7,14,30].map(n=>`<button data-days="${n}" aria-pressed="${n===days}">${n}D</button>`).join('')}</div></div><p>Sampled commits by day · UTC</p>${empty?`<div class="quiet" role="status">No sampled commits in the ${days} days ending ${date(r.analyzed_at)}. ${Number.isFinite(latest)?'Latest sampled commit was on '+date(new Date(latest).toISOString())+'.':'No dated commits available.'}</div>`:`<svg viewBox="0 0 510 146" class="chart" role="group" aria-label="Daily commit counts from the retrieved sample">${[...new Set([0,Math.round(max/2),max])].map(n=>`<path d="M36 ${y(n)}H494" stroke="#343434" stroke-dasharray="3 5"/><text x="12" y="${y(n)+3}">${n}</text>`).join('')}<polygon points="36,115 ${pts} 494,115" fill="#286c68" fill-opacity=".19"/><polyline class="activityTrace" pathLength="1" points="${pts}" fill="none" stroke="#469e92" stroke-width="2.7" stroke-linejoin="round"/>${data.map((d,i)=>`<g class="sample-point" tabindex="0" role="img" aria-label="${d.date}, ${d.count} sampled commits"><rect x="${x(i)-7}" y="16" width="14" height="103" fill="transparent"/><g class="sample-tip" pointer-events="none"><line x1="${x(i)}" x2="${x(i)}" y1="22" y2="115" stroke="#cbcbcb" stroke-dasharray="3 4"/><circle cx="${x(i)}" cy="${y(d.count)}" r="4.5" fill="#469e92" stroke="#000" stroke-width="1.5"/><rect x="${Math.min(384,Math.max(8,x(i)-54))}" y="0" width="116" height="20" rx="5" fill="#363636"/><text x="${Math.min(384,Math.max(8,x(i)-54))+58}" y="14" text-anchor="middle">${d.date.slice(5)} · ${d.count} commits</text></g></g>`).join('')}${[0,Math.floor((days-1)/2),days-1].map((i,j)=>`<text x="${x(i)}" text-anchor="${['start','middle','end'][j]}" y="139">${date(data[i].date).split(',')[0]}</text>`).join('')}</svg>`}<small class="legend"><i></i>Commits in retrieved history</small></section>`;
 }
 function languages(r       ){
  const entries=Object.entries(r.languages).sort((a,b)=>b[1]-a[1]),total=entries.reduce((a,e)=>a+e[1],0);
@@ -173,7 +229,7 @@ function toolPanel(r       ){
 function explorer(r       ){
  const prefix=dir?dir+'/':'',needle=fileSearch.toLowerCase();
  const files=r.files.filter(f=>needle?f.path.toLowerCase().includes(needle):f.path.startsWith(prefix)&&!f.path.slice(prefix.length).includes('/')).sort((a,b)=>Number(b.type==='tree')-Number(a.type==='tree')||a.path.localeCompare(b.path));
- return `<section class="panel"><div class="panelhead"><h3>${ic('folder')} File explorer</h3><span class="badge">${h(r.default_branch)}</span></div><p>${r.truncated?'Partial file listing':'Indexed file tree'} · ${h(r.head.slice(0,7))}</p><input id="filter" placeholder="Filter paths…" aria-label="Filter file paths" value="${h(fileSearch)}"><div class="crumb"><button data-dir="">Repository root</button> / ${h(dir)}</div><div id="files">${files.slice(0,200).map(f=>`<div class="row">${ic(f.type==='tree'?'folder':'file',16)}${f.type==='tree' && r.files.some(e=>e.path.startsWith(f.path+'/'))?`<button class="plain" data-dir="${h(f.path)}">${h(f.path)}</button>`:`<a href="${srcLink(r,f.path,f.type==='tree'?'tree':'blob')}" target="_blank" rel="noreferrer">${h(f.path)}</a>`}${reviewable(f)?`<button class="inspect" data-investigate="${h(f.path)}" aria-label="Investigate ${h(f.path)}">Investigate</button>`:''}</div>`).join('')||'<p>No matching paths.</p>'}${files.length>200?'<p>Showing the first 200 matches. Refine your filter.</p>':''}</div></section>`;
+ return `<section class="panel"><div class="panelhead"><h3>${ic('folder')} File explorer</h3><span class="badge">${h(r.default_branch)}</span></div><p>${r.truncated?'Partial file listing':'Indexed file tree'} · ${h(r.head.slice(0,7))}</p><input id="filter" placeholder="Filter paths…" aria-label="Filter file paths" value="${h(fileSearch)}"><div class="crumb"><button data-dir="">Repository root</button> / ${h(dir)}</div><div id="fileRows">${files.slice(0,200).map(f=>`<div class="row">${ic(f.type==='tree'?'folder':'file',16)}${f.type==='tree' && r.files.some(e=>e.path.startsWith(f.path+'/'))?`<button class="plain" data-dir="${h(f.path)}">${h(f.path)}</button>`:`<a href="${srcLink(r,f.path,f.type==='tree'?'tree':'blob')}" target="_blank" rel="noreferrer">${h(f.path)}</a>`}${reviewable(f)?`<button class="inspect" data-investigate="${h(f.path)}" aria-label="Investigate ${h(f.path)}">Investigate</button>`:''}</div>`).join('')||'<p>No matching paths.</p>'}${files.length>200?'<p>Showing the first 200 matches. Refine your filter.</p>':''}</div></section>`;
 }
 function docs(r       ){const files=r.files.filter(f=>f.type==='blob'&&/(^|\/)(readme|contributing|changelog|license)|^docs\//i.test(f.path));return `<section class="panel"><h3>${ic('book')} Documentation</h3><p>Documentation and guides found in the sampled tree.</p>${files.slice(0,160).map(f=>`<div class="row">${ic('file',16)}<a href="${srcLink(r,f.path)}" target="_blank" rel="noreferrer">${h(f.path)}</a></div>`).join('')||'<p>No matching documents in the sample.</p>'}</section>`}
 function brief(r       ){
@@ -364,7 +420,7 @@ function render(){
  lastRenderedView = view;
  const r=report,title=nav.find(n=>n[0]===view) [1];
  const body=view==='person'?developer():!r?'':view==='overview'?`<section class="reportOverview" aria-label="Repository overview">${head()}${stats(r)}<div class="charts">${activity(r)}${languages(r)}</div><div class="lower">${commitList(r,4)}${evidence(r)}</div></section>`:`${head()}${view==='activity'?activity(r)+comparisonPanel(r)+commitList(r,100):view==='folder'?projectMap(r)+toolPanel(r)+explorer(r):view==='book'?docs(r):view==='spark'?ai(r):recommendations(r)}`;
- root.innerHTML=`${sidebar()}<button class="scrim" aria-label="Close navigation" data-dismiss></button><div class="shell"><header><button id="toggle" aria-controls="side" aria-expanded="${document.body.classList.contains('menuopen')}" aria-label="Toggle navigation"><span class="menuDots" aria-hidden="true">⠿</span></button><button class="mastBrand" data-view="overview" aria-label="Revlyth overview">Revlyth</button><span class="breadcrumb">${h(title)}</span><button class="topbrand" data-search>${ic('scan',15)} Analyze repository <kbd>/</kbd></button></header><div class="content ${entering?'enterView':''}">${view==='overview'&&(featured||showSearch)?hero():view==='person'?'':`<div class="eyebrow">REPOSITORY WORKSPACE</div><h1 class="pageh">${h(title)}</h1>`}${error?`<div class="notice" role="alert">${h(error)}</div>`:''}${body||(!error?'<div class="notice" role="status">Loading repository evidence…</div>':'')}${r&&view!=='person'?`<details class="scope"><summary>Analysis scope & sources</summary><p>${r.commits.length} sampled commits · ${r.files.length} indexed paths · ${r.truncated?'partial tree':'complete returned tree'}. Open items include issues and pull requests.</p>${(r.notes||[]).map(n=>`<p>${h(n)}</p>`).join('')}<a href="${h(r.url)}" target="_blank" rel="noreferrer">View repository on GitHub</a></details>`:''}<footer>Revlyth <span>Made by <button data-view="person">Deep Datta Chaudhury</button></span></footer></div></div>`;
+ root.innerHTML=`${sidebar()}<button class="scrim" aria-label="Close navigation" data-dismiss></button><div class="shell"><header><button id="toggle" aria-controls="side" aria-expanded="${document.body.classList.contains('menuopen')}" aria-label="Toggle navigation">${ic('menu',20)}</button><button class="mastBrand" data-search aria-label="Revlyth analyzer">Revlyth</button><nav><button data-view="overview">Overview</button><a href="${changes}">Changes</a><button data-view="spark">Investigation</button><button data-view="book">Docs</button></nav><button class="topbrand" data-search>${ic('scan',15)} Analyze repo <kbd>/</kbd></button></header><div class="content ${entering?'enterView':''}">${view==='overview'&&showSearch?hero():view==='person'?'':`<div class="eyebrow">REPOSITORY WORKSPACE</div><h1 class="pageh">${h(title)}</h1>`}${error&&!showSearch?`<div class="notice" role="alert">${h(error)}</div>`:''}${r&&view!=='person'?`<nav class="workspace" aria-label="Repository workspace">${[['overview','Overview'],['activity','Activity'],['files','Files'],['spark','Investigation'],['recommendations','Recommendations']].map(([id,name])=>`<button data-view="${id}" aria-label="${name}" aria-pressed="${route(id)===view}"><span>${name}</span>${id==="spark"?"<small>Desk</small>":id==="recommendations"?"<small>Review</small>":""}</button>`).join('')}</nav>`:''}${body||(!error?'<div class="notice" role="status">Loading repository evidence…</div>':'')}${r&&view!=='person'?`<details class="scope"><summary>Analysis scope & sources</summary><p>${r.commits.length} sampled commits · ${r.files.length} indexed paths · ${r.truncated?'partial tree':'complete returned tree'}. Open items include issues and pull requests.</p>${(r.notes||[]).map(n=>`<p>${h(n)}</p>`).join('')}<a href="${h(r.url)}" target="_blank" rel="noreferrer">View repository on GitHub</a></details>`:''}<footer>Revlyth <span>Made by <button data-view="person">Deep Datta Chaudhury</button></span></footer></div></div>`;
 }
 function closeMenu(){
  document.body.classList.remove('menuopen');
@@ -372,12 +428,16 @@ function closeMenu(){
  toggle?.setAttribute('aria-expanded','false');
  toggle?.focus();
 }
+function route(hash       ){return hash==='files'?'folder':hash==='recommendations'?'insight':hash}
 function navigate(next       ){
+ const target=next;
+ next=route(next);
+ showSearch=false;
  if(!nav.some(([id])=>id===next))return;
  opening?.remove();opening=null;
  view=next;
  document.body.classList.remove('menuopen');
- if(location.hash!=='#'+next)location.hash=next;
+ if(location.hash!=='#'+target)location.hash=target;
  render();
  const heading=root.querySelector             ('h1');
  heading?.setAttribute('tabindex','-1');
@@ -385,20 +445,22 @@ function navigate(next       ){
  window.scrollTo(0,0);
 }
 function focusSearch(){
- showSearch=true;
- if(view!=='overview')navigate('overview');else render();
+ if(window.history && location.hash)window.history.pushState(null,'',location.pathname+location.search);
+ view='overview';showSearch=true;render();
+ window.scrollTo(0,0);
  document.body.classList.remove('menuopen');
  root.querySelector                  ('#repo')?.focus();
 }
 function readLocation(){
- const hash=location.hash.slice(1);
+ const hash=route(location.hash.slice(1));
  const next=nav.some(([id])=>id===hash)?hash:'overview';
- if(view!==next){opening?.remove();opening=null;view=next;document.body.classList.remove('menuopen');render()}
+ const home=!hash||hash==='revlyth';
+ if(view!==next||home!==showSearch){showSearch=home;opening?.remove();opening=null;view=next;document.body.classList.remove('menuopen');render()}
 }
 window.addEventListener('hashchange',readLocation);
 document.addEventListener('keydown',event=>{
  if(event.key==='Escape' && document.body.classList.contains('menuopen')){closeMenu();return}
- if(event.key==='/' && !event.ctrlKey && !event.metaKey && !event.altKey && !(event.target           )?.closest('input,textarea,select,[contenteditable=true]')){
+ if(((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k') || event.key==='/' && !event.ctrlKey && !event.metaKey && !event.altKey && !(event.target           )?.closest('input,textarea,select,[contenteditable=true]')){
    event.preventDefault();focusSearch();
  }
 });
@@ -409,6 +471,13 @@ function turnPlate(step       ,control        ){
  current.outerHTML=launchEvidence();
  root.querySelector             (control?`.plate [data-step="${control}"]`:'.plate')?.focus({preventScroll:true});
 }
+root.addEventListener('pointermove',e=>{
+ const card=(e.target           ).closest             ('.duo article');
+ if(!card || e.pointerType==='touch')return;
+ const box=card.getBoundingClientRect();
+ card.style.setProperty('--x',e.clientX-box.left+'px');
+ card.style.setProperty('--y',e.clientY-box.top+'px');
+},{passive:true});
 let swipeX=0,swipeY=0;
 root.addEventListener('touchstart',e=>{swipeX=e.touches[0].clientX;swipeY=e.touches[0].clientY},{passive:true});
 root.addEventListener('touchend',e=>{
@@ -422,6 +491,19 @@ root.addEventListener('keydown',e=>{
  }
 });
 root.addEventListener('click',async e=>{const t=(e.target           ).closest             ('button');if(!t)return;
+ if(t.dataset.tab){
+   const bar=t.parentElement ;
+   bar.style.setProperty('--tab',t.dataset.tab);
+   bar.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===t)));
+   root.querySelectorAll             ('[data-screen]').forEach(p=>p.hidden=p.dataset.screen!==t.dataset.tab);
+   return;
+ }
+ if(t.hasAttribute('data-copy')){
+   const code=t.previousElementSibling ;
+   try{await navigator.clipboard.writeText(code.textContent||'');t.textContent='Copied'}
+   catch{window.getSelection()?.selectAllChildren(code);t.textContent='Select & copy'}
+   return;
+ }
  if(t.hasAttribute('data-compare') && report){await compareRevisions(report);return}
  if(t.hasAttribute('data-scan') && report){await scanImports(report);return}
  if(t.dataset.attach && suggestions.some(s=>s.path===t.dataset.attach) && !attached.includes(t.dataset.attach)){
@@ -519,7 +601,7 @@ root.addEventListener('click',async e=>{const t=(e.target           ).closest   
  if(t.dataset.view)navigate(t.dataset.view);
  if(t.dataset.dir!==undefined){dir=t.dataset.dir;fileSearch='';render()}
 });
-root.addEventListener('input',e=>{const t=e.target                    ;if(t.id==='draft' && reviews[activeReview])reviews[activeReview].draft=t.value;if(t.id==='repo')query=t.value;if(t.id==='question')question=t.value;if(t.id==='filter'){fileSearch=t.value;if(report){const template=document.createElement('template');template.innerHTML=explorer(report);const rows=template.content.querySelector('#files');if(rows)root.querySelector('#files')?.replaceChildren(...Array.from(rows.childNodes))}}});
+root.addEventListener('input',e=>{const t=e.target                    ;if(t.id==='draft' && reviews[activeReview])reviews[activeReview].draft=t.value;if(t.id==='repo')query=t.value;if(t.id==='question')question=t.value;if(t.id==='filter'){fileSearch=t.value;if(report){const template=document.createElement('template');template.innerHTML=explorer(report);const rows=template.content.querySelector('#fileRows');if(rows)root.querySelector('#fileRows')?.replaceChildren(...Array.from(rows.childNodes))}}});
 root.addEventListener('change',e=>{const t=e.target                     ;if(t.id==='compareBase'||t.id==='compareHead'){resetComparison();if(t.id==='compareBase')compareBase=t.value;else compareHead=t.value;render();root.querySelector             ('#'+t.id)?.focus({preventScroll:true});return}
  if(t.id==='styleChoice')styleIndex=Number(t.value);
  if(t.id==='attachFile' && t.value && t.value!==selected && !attached.includes(t.value) &&
@@ -768,7 +850,7 @@ request('./featured.json').then(r=>{if(sequence===0){report=r;render()}}).catch(
 
 // Oneko sprite coordinates and behavior adapted from adryd325/oneko.js (MIT).
 function installCursorCat(){
-  const motion=window.matchMedia?.('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
+  const motion=window.matchMedia?.('(min-width: 901px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
   if(!motion)return;
   const cat=document.createElement('div');
   cat.className='cursorCat';
@@ -780,7 +862,7 @@ function installCursorCat(){
     N:[[1,2],[1,3]],NE:[[0,2],[0,3]],E:[[3,0],[3,1]],SE:[[5,1],[5,2]],
     S:[[6,3],[7,2]],SW:[[5,3],[6,1]],W:[[4,2],[4,3]],NW:[[1,0],[1,1]]
   };
-  let x=32,y=32,targetX=0,targetY=0,step=0,idleTicks=0,pose='',poseTick=0;
+  let x=32,y=innerHeight-40,targetX=32,targetY=innerHeight-40,step=0,idleTicks=0,pose='',poseTick=0;
   let timer                 ;
   function draw(name       ,index=0){
     const tiles=frames[name];

@@ -1,7 +1,7 @@
 FROM node:24-alpine AS build
 WORKDIR /site
 COPY package*.json ./
-RUN npm install --no-audit --no-fund
+RUN npm ci --no-audit --no-fund
 COPY . .
 ENV NEXT_PUBLIC_API_URL=/api
 RUN npm run build

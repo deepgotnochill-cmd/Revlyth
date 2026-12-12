@@ -1,7 +1,7 @@
 // Produce a portable copy of the static frontend for local review.
 import {readFile,writeFile} from 'node:fs/promises';
 const [page,css,model,trace,dashboard,snapshot,portrait]=await Promise.all([
-  readFile('out/index.html','utf8'),readFile('public/dashboard.css','utf8'),
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Revlyth · Repository intelligence</title><link rel="icon" href="./revlyth.svg"><link rel="stylesheet" href="./dashboard.css"></head><body><main id="revlyth" data-portable="true"><noscript>Enable JavaScript to analyze a repository.</noscript></main><script type="module" src="./dashboard.js"></script></body></html>`,readFile('public/dashboard.css','utf8'),
   readFile('public/model.js','utf8'),readFile('public/trace.js','utf8'),readFile('public/dashboard.js','utf8'),
   readFile('public/featured.json','utf8'),readFile('public/deep.jpg')
 ]);
@@ -9,8 +9,8 @@ const js=(model+'\n'+trace).replace(/^export /gm,'')+'\nconst h=safe;\n'+dashboa
   .replace(/^import[^;]+;/gm,'')
   .replace("request('./featured.json')","Promise.resolve("+snapshot+")")
   .replaceAll('./deep.jpg','data:image/jpeg;base64,'+portrait.toString('base64'));
-let embeddedCss=css;
-for(const [path,type] of [['pixel-cat.jpg','image/jpeg'],['cat-silhouette.jpg','image/jpeg'],['pixel-branch.svg','image/svg+xml'],['oneko.gif','image/gif']]){
+let embeddedCss=css.replace('@import "./type.css";',await readFile('public/type.css','utf8'));
+for(const [path,type] of [['geist-latin.woff2','font/woff2'],['geist-mono-latin.woff2','font/woff2'],['oneko.gif','image/gif']]){
   const art=await readFile('public/'+path);
   embeddedCss=embeddedCss.replaceAll('./'+path,'data:'+type+';base64,'+art.toString('base64'));
 }

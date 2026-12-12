@@ -83,7 +83,7 @@ test('a suggested source opens the desk at the exact file without submitting an 
   assert.match(app.root.innerHTML,/Review source/);
 });
 
-test('logo opening appears on arrival and direct report links bypass it',async()=>{
+test('skip link appears on arrival and direct report links bypass it',async()=>{
   assert.match((await openDashboard()).root.opening,/Scroll to explore/);
   assert.equal((await openDashboard('#folder')).root.opening,undefined);
 });
@@ -99,7 +99,7 @@ test('pasting a repository opens its overview above the fold after analysis',asy
   await pending;
   assert.equal(app.location.hash,'overview');
   assert.match(app.root.innerHTML,/Description of the pasted repository/);
-  assert.doesNotMatch(app.root.innerHTML,/class="hero launch"|aria-roledescription="carousel"/);
+  assert.doesNotMatch(app.root.innerHTML,/class="introStage"|aria-roledescription="carousel"/);
   assert.equal(app.getFocus(),'h1');
 });
 test('cat takes steady steps, pauses on wake and sits within the reference stopping radius',async()=>{
@@ -333,4 +333,37 @@ test('revision comparison requests pinned commits and escapes patch content',asy
   assert.match(app.root.innerHTML,/Changed files \(1\)/);
   assert.match(app.root.innerHTML,/&lt;script&gt;/);
   assert.doesNotMatch(app.root.innerHTML,/<script>alert/);
+});
+
+test('canonical workspace routes and keyboard search',async()=>{
+ for(const [hash,label] of [['#files','File explorer'],['#recommendations','Recommendations'],['#overview','Overview']]){
+   const app=await openDashboard(hash);
+   assert.ok(app.root.innerHTML.includes(`<h1 class="pageh">${label}</h1>`));
+   app.documentEvents.keydown({key:'k',metaKey:true,preventDefault(){}});
+   assert.equal(app.getFocus(),'#repo');
+ }
+});
+test('source preview keeps TypeScript imports while executable imports use JS',async()=>{
+ const app=await openDashboard();
+ assert.match(app.root.innerHTML,/Resolved → src\/trace.ts/);
+ assert.match(app.root.innerHTML,/id="toggle"[^>]*><svg/);
+ assert.match(app.root.innerHTML,/class="printArt"[^>]*><svg/);
+ assert.doesNotMatch(app.root.innerHTML,/\u283f/);
+});
+test('stale and empty histories explain every window without drawing a flat chart',async()=>{
+ for(const dates of [[],['2024-03-06T22:10:00Z']]){
+   const result=JSON.parse(await readFile('public/featured.json','utf8'));
+   result.commits=dates.map(date=>({...result.commits[0],date}));
+   const app=await openDashboard('',async()=>Response.json(result));
+   let pending;
+   const form={id:'analyze',requestSubmit(){pending=app.events.submit({preventDefault(){},target:form})}};
+   app.events.paste({target:{id:'repo',value:'',form},clipboardData:{getData:()=>result.url},preventDefault(){}});
+   await pending;
+   for(const days of [7,14,30]){
+     app.click({days:String(days)});
+     assert.ok(app.root.innerHTML.includes(`No sampled commits in the ${days} days`));
+     assert.match(app.root.innerHTML,dates.length?/Mar 6, 2024/:/No dated commits/);
+     assert.doesNotMatch(app.root.innerHTML,/class="sample-point"/);
+   }
+ }
 });

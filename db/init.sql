@@ -1,3 +1,4 @@
+-- Revlyth uses the database and owner selected by the Postgres entrypoint.
 CREATE EXTENSION IF NOT EXISTS vector;
 CREATE TABLE IF NOT EXISTS code_chunks (
     repo text NOT NULL, revision text NOT NULL, path text NOT NULL,

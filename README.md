@@ -26,7 +26,7 @@ Compare branches, tags or commit SHAs in a public GitHub repository. The Pages d
 - **Coverage.** [GitHub's comparison endpoint](https://docs.github.com/en/rest/commits/commits#compare-two-commits) can return at most 300 files. A capped, malformed or missing list is marked incomplete. Unknown line counts display as a dash and are excluded from the known sums. GitHub may report zero for binary changes and omit the patch. Counts alone cannot establish whether a file is binary, how long the work took, its quality or its risk.
 - **Reading order.** Count changed paths by top-level directory, using the new path for a rename. Display up to six groups. Prefer a surviving path under `src/`, `api/` or `app/`, then a test or script, then other paths. Break ties alphabetically by full path. This heuristic gives a reproducible starting point and can miss a more informative file in an unfamiliar layout.
 - **Optional explanation.** Browsers with an already available on-device LanguageModel may explain the findings using links to the pinned comparison and suggested file. The summary, table and links require no model, backend, downloads or API key. AI prose can be wrong. The analyzer's separate server-backed Investigation desk is unchanged.
-- **Failure behavior.** An invalid ref, unavailable repository, network failure or exhausted quota clears the previous comparison and displays an error. Only the snapshot button loads sample data. The standalone HTML analyzer keeps its existing offline workflow. The comparison requires serving the static files together over HTTP.
+- **Failure behavior.** An invalid ref, unavailable repository, network failure or exhausted quota clears the previous comparison and displays an error. The snapshot button and `changes.html#sample` open saved data. The standalone HTML analyzer keeps its existing offline workflow. The comparison requires serving the static files together over HTTP.
 
 ## Open the demo
 
@@ -85,7 +85,7 @@ The first screen shows a dated React repository snapshot. Its commit page and ro
 | Models | OpenAI embeddings and chat completions, using server-side credentials |
 | Static mode | Same TypeScript dashboard with anonymous browser-to-GitHub requests |
 
-The renderer and analysis functions live in `src/`. The Next.js page loads their browser modules. `scripts/assets.mjs` uses Node’s TypeScript erasure to prepare those modules. The optional dependency-free static build ships the same screens and integrations.
+The renderer and analysis functions live in `src/`. The Next.js page loads their browser modules. `scripts/assets.mjs` uses Node’s TypeScript erasure to prepare those modules. Next exports the same browser modules for Pages and Docker.
 
 ## Trace a question across files
 
@@ -121,7 +121,7 @@ python -m uvicorn api.main:app --reload --env-file .env
 Set `NEXT_PUBLIC_API_URL=http://localhost:8000` in `.env.local` and run:
 
 ```sh
-npm install
+npm ci
 npm run dev
 ```
 
@@ -136,7 +136,7 @@ npm run typecheck
 npm run build
 ```
 
-For a dependency-free static build with Node 22.14+, run `node scripts/assets.mjs --static` and serve the resulting `out` directory. This default static mode requires internet access to GitHub for new analyses.
+For a Pages build, set `REVLYTH_BASE_PATH=/Revlyth` before `npm run build`. Leave it unset when serving at the domain root.
 
 ## API
 
@@ -184,3 +184,6 @@ Invoke-RestMethod "$origin/api/explain" -Method Post -Headers $headers -ContentT
 
 [Deep Datta Chaudhury on GitHub](https://github.com/deepgotnochill-cmd)
 
+
+## Release from Windows
+Run `.\deploy.ps1` from a main checkout with Node 22.14+ and Git. It installs the locked dependencies, builds the standalone file and the Pages export, checks references and publishes main. Use `-CheckOnly` to skip Git changes. Add `-LocalDocker` to build and probe localhost before publishing. Copy `.env.example` to `.env` and set a random URL-safe POSTGRES_PASSWORD first for Docker. The new revlyth_data volume starts empty. Back up and migrate any earlier database separately. The old volume is retained.
