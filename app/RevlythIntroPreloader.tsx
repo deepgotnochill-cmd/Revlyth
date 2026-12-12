@@ -1,12 +1,7 @@
-import { readFileSync } from 'node:fs';
-
-// Inline before the dashboard paints. Only the shadow tree changes during hydration.
-const intro = readFileSync('src/intro.js', 'utf8');
+import { introMarkup } from '../src/intro';
 
 export default function RevlythIntroPreloader() {
-  return (
-    <div id="revlyth-intro" aria-hidden="true">
-      <script dangerouslySetInnerHTML={{ __html: intro }} />
-    </div>
-  );
+  // A short or skipped intro can finish before React hydrates this opaque island.
+  return <div id="revlyth-intro" aria-hidden="true" suppressHydrationWarning
+    dangerouslySetInnerHTML={{ __html: introMarkup() }} />;
 }

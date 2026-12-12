@@ -1,0 +1,36 @@
+html { scrollbar-gutter: stable; background: #000 }
+html:has(.ri-veil:not(.ri-exit)) { overflow: hidden; overscroll-behavior: none }
+.ri-veil {
+  position: fixed; inset: 0; height: 100%; height: 100dvh;
+  box-sizing: border-box; contain: layout style paint; isolation: isolate;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  display: grid; place-items: center; z-index: 2147483647; touch-action: none;
+  background: radial-gradient(ellipse closest-side, #050505, #000);
+  overflow: hidden; font-family: var(--sans, Geist, sans-serif);
+  -webkit-font-smoothing: antialiased;
+}
+.ri-exit { pointer-events: none; touch-action: auto }
+.ri-veil, .ri-veil div {
+  will-change: transform, opacity;
+  transform: translateZ(0);
+}
+.ri-stage {
+  position: relative; width: clamp(220px, min(92vw, 80dvh), 720px);
+  aspect-ratio: 1; max-width: 100%;
+}
+.ri-stage div { position: absolute; inset: 0 }
+.ri-stage svg { display: block; width: 100%; height: 100% }
+.ri-stage .ri-mask { inset: 37.5% 10.75% 37.5% 31.75%; overflow: hidden }
+.ri-word text { font: 620 59px var(--sans, Geist, sans-serif); letter-spacing: -.03em }
+.ri-stage .ri-hub { transform: translate3d(-27.5%,0,0) }
+.ri-stage .ri-mark, .ri-stage .ri-piece { inset: 41% }
+.ri-stage .ri-portal { inset: 37.5% }
+.ri-arm, .ri-portal { opacity: 0 }
+.ri-portal .radar { transform-origin: 0 0 }
+@media (scripting: none) {
+  .ri-veil { display: none }
+  html:has(.ri-veil) { overflow: auto }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ri-veil .ri-stage { transform: scale(.92) translateZ(0); opacity: .45 }
+}

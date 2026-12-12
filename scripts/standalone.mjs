@@ -1,8 +1,8 @@
 // Produce a portable copy of the static frontend for local review.
 import {readFile,writeFile} from 'node:fs/promises';
-const intro = await readFile('src/intro.js','utf8');
+import {introCSS, introMarkup} from '../src/intro.ts';
 const [page,css,model,trace,dashboard,snapshot,portrait]=await Promise.all([
-  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Revlyth · Repository intelligence</title><link rel="icon" href="./revlyth.svg"><link rel="stylesheet" href="./dashboard.css"></head><body><div id="revlyth-intro" aria-hidden="true"><script>${intro}</script></div><main id="revlyth" data-portable="true"><noscript>Enable JavaScript to analyze a repository.</noscript></main><script type="module" src="./dashboard.js"></script></body></html>`,readFile('public/dashboard.css','utf8'),
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Revlyth · Repository intelligence</title><link rel="icon" href="./revlyth.svg"><link rel="stylesheet" href="./dashboard.css"><style>${introCSS}</style></head><body><div id="revlyth-intro" aria-hidden="true">${introMarkup()}</div><main id="revlyth" data-portable="true"><noscript>Enable JavaScript to analyze a repository.</noscript></main><script type="module" src="./dashboard.js"></script></body></html>`,readFile('public/dashboard.css','utf8'),
   readFile('public/model.js','utf8'),readFile('public/trace.js','utf8'),readFile('public/dashboard.js','utf8'),
   readFile('public/featured.json','utf8'),readFile('public/deep.jpg')
 ]);

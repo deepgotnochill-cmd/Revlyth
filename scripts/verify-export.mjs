@@ -1,5 +1,17 @@
+import {introCSS, introMarkup} from '../src/intro.ts';
 import {readFileSync,statSync,readdirSync} from 'node:fs';
 import {join,relative,resolve,sep} from 'node:path';
+
+// Catch a missing first-paint shell or a stale portable build before publishing.
+const normalize = text => text.replace(/\s+/g, ' ');
+for (const file of ['out/index.html', 'Revlyth.html']) {
+  const html = normalize(readFileSync(file, 'utf8'));
+  const head = html.slice(0, html.indexOf('</head>'));
+  const shell = html.slice(html.indexOf('<body'), html.indexOf('<main'));
+  if (!head.includes(normalize(introCSS)) || !shell.includes(normalize(introMarkup()))) {
+    throw Error(file + ': expected shared intro styles and markup before the dashboard');
+  }
+}
 
 const root=resolve('out');
 const prefix=(process.env.REVLYTH_BASE_PATH||'')+'/';
