@@ -1,10 +1,4 @@
 (() => {
-  const key = 'revlyth_intro_seen';
-  try {
-    if (sessionStorage.getItem(key)) return;
-    sessionStorage.setItem(key, '1');
-  } catch { /* Storage can be disabled in private tabs. */ }
-
   const root = document.currentScript.parentElement.attachShadow({mode: 'open'});
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const scenes = [
