@@ -707,12 +707,23 @@ root.addEventListener('submit',async e=>{
               :deviceEvidence(data,review.sources);
           }
 
+          const cloudError=(status       ,errBody                                  )=>{
+            const code=errBody?.code;
+            const msg=
+              status===429||code==='RATE_LIMITED'?'AI request limit reached. Please wait a moment and try again.':
+              status===400||status===413?'The selected source excerpts could not be processed by AI.':
+              code==='CITATION_VALIDATION_FAILED'?'AI could not verify citations against the selected source.':
+              code==='PROVIDER_TIMEOUT'?'AI provider timed out.':
+              'Cloud AI is temporarily unavailable.';
+            return Object.assign(Error(msg),{status,code});
+          };
+
           if(
             !evidence.length ||
             evidence.length>12 ||
             evidence.reduce((n,s)=>n+s.excerpt.length,0)>12000
           ){
-            throw Error('Source evidence exceeds cloud AI limits.');
+            throw cloudError(413,{code:'PAYLOAD_TOO_LARGE'});
           }
 
           answer='<p role="status">Revlyth AI is analyzing your repository...</p>';
@@ -727,17 +738,15 @@ root.addEventListener('submit',async e=>{
               question:message,
               sources:evidence
             }),
-            signal:AbortSignal.timeout(12000)
+            signal:AbortSignal.timeout(30000)
           });
 
           if(token!==aiToken)return;
 
           if(!response.ok){
-            throw Error(
-              response.status===429
-                ?'AI request limit reached.'
-                :'Cloud AI temporarily unavailable.'
-            );
+            const errBody=await response.json().catch(()=>null)                                     ;
+            if(token!==aiToken)return;
+            throw cloudError(response.status,errBody);
           }
 
           const generated=await response.json();
@@ -756,7 +765,7 @@ root.addEventListener('submit',async e=>{
               s.excerpt===evidence[i].excerpt
             )
           ){
-            throw Error('AI source verification failed.');
+            throw cloudError(502,{code:'CITATION_VALIDATION_FAILED'});
           }
 
           result={
@@ -779,9 +788,12 @@ root.addEventListener('submit',async e=>{
         }
          if(trace && !verifyTrace(result,trace.sources))reason='The hosted answer did not match the selected excerpts.';
        }catch(err){
-         const error=err                            ;
-         if(error.status && error.status!==429 && error.status<500)throw err;
-         reason=error.status?error.message:'Could not reach the AI service.';
+         const error=err                                         ;
+         if(explainApi!=='https://revlyth-ai.dattachaudhurydeep17.workers.dev' && error.status && error.status!==429 && error.status<500)throw err;
+         reason=
+           error.name==='TimeoutError'||error.name==='AbortError'?'Revlyth AI timed out after 30 seconds.':
+           error.status?error.message:
+           'Could not reach the AI service.';
        }
      }else reason=localOnly?'AI skipped.':useDevice?'On-device review requested.':'Cloud AI is unavailable in this preview.';
      if(token!==aiToken)return;

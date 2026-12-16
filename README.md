@@ -77,13 +77,22 @@ The first screen shows a dated React repository snapshot. Its commit page and ro
 
 ## Architecture
 
+### Production (GitHub Pages + Cloudflare Worker)
+
 | Layer | Implementation |
 | --- | --- |
-| Frontend | Next.js App Router, React, strict TypeScript, Tailwind CSS and dashboard styles |
-| Repository service | FastAPI, Pydantic and HTTPX against GitHub REST |
-| Retrieval | PostgreSQL 17 and pgvector, cosine distance within one file and revision |
-| Models | OpenAI embeddings and chat completions, using server-side credentials |
-| Static mode | Same TypeScript dashboard with anonymous browser-to-GitHub requests |
+| Frontend | Static Next.js App Router export (`output: 'export'`), React, strict TypeScript, Tailwind CSS and dashboard styles hosted on GitHub Pages |
+| Repository analysis | Browser-to-GitHub REST (`api.github.com`) with pinned revision verification and local source-review fallback |
+| AI backend (`#spark`) | Cloudflare Worker (`worker/index.js`) with `AI_LIMITER` rate limiting and Cloudflare Cache API for validated responses |
+| AI model | Google Gemini (`gemini-flash-lite-latest`) via `GEMINI_API_KEY` Worker secret — zero PostgreSQL or Render dependency |
+
+### Legacy / Optional Self-Hosted Backend (Render + PostgreSQL)
+
+| Layer | Implementation |
+| --- | --- |
+| Repository service | FastAPI, Pydantic and HTTPX against GitHub REST (`api/`, `hosted.py`) |
+| Retrieval | PostgreSQL 17 and `pgvector`, cosine distance within one file and revision (`db/init.sql`, `api/rag.py`) |
+| Models | OpenAI embeddings and chat completions, using server-side `OPENAI_API_KEY` |
 
 The renderer and analysis functions live in `src/`. The Next.js page loads their browser modules. `scripts/assets.mjs` uses Node’s TypeScript erasure to prepare those modules. Next exports the same browser modules for Pages and Docker.
 
@@ -160,7 +169,7 @@ Keep `OPENAI_API_KEY`, the optional `GITHUB_TOKEN`, and database credentials in 
 
 FastAPI provides the full schemas at `/docs`. GitHub requests go only to the fixed REST host and reject redirects. Tokens remain on the server. For internet-facing AI deployments, place authentication, HTTPS and shared quotas at the ingress, set provider spending limits and schedule retention for older `code_chunks`. The bundled Compose configuration binds the web port to loopback.
 
-## Private AI review on Render
+## Legacy: Private AI review on Render (FastAPI + PostgreSQL)
 
 [Start the Render deployment](https://render.com/deploy?repo=https://github.com/deepgotnochill-cmd/Revlyth). The blueprint deploys the Python API and PostgreSQL with pgvector in Singapore. Enter your own OpenAI key in Render's secret field. The hosted workspace uses the username **deep** and the generated **REVIEW_PASSWORD** from your service environment. Open the web service's HTTPS URL and sign in to analyze your repository and ask questions under Investigation desk. The health check and POST /public/explain are public. The public route accepts the same JSON as /api/explain, and reserves a PostgreSQL quota slot before model calls. PUBLIC_AI_DAILY_LIMIT configures the shared daily attempt limit (default 20, zero pauses access). Failed provider calls count toward this limit.
 
