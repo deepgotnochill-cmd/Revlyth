@@ -1,23 +1,71 @@
+<div align="center">
+
+<img src="public/revlyth.svg" width="64" alt="">
+
 # Revlyth
 
-![Revlyth repository field guide cover](public/social-preview.png)
+**Find the first file to read. Follow every answer back to the code.**
 
-Revlyth is a public GitHub repository analyzer by **Deep Datta Chaudhury**. Explore commit activity, language composition, project structure, documentation and maintenance evidence. Open a commit or file to verify a finding. Use the Investigation desk to read a source file at the analyzed commit and follow a question back to its cited lines.
+Explore public GitHub repositories, compare revisions, and ask AI questions across files.<br>
+Open a citation to see the exact lines at the commit you analyzed.
 
-## What changed?
+[**Launch Revlyth ↗**](https://deepgotnochill-cmd.github.io/Revlyth/) &nbsp; · &nbsp; [**Try a sample review**](https://deepgotnochill-cmd.github.io/Revlyth/changes.html#sample) &nbsp; · &nbsp; [Run locally](#run-locally)
 
-Compare branches, tags or commit SHAs in a public GitHub repository. The Pages dashboard links to **What changed?** above the analyzer. The comparison also has a direct entry point at `changes.html` under the site's project URL.
+</div>
 
-![Actual comparison result showing the Revlyth snapshot, suggested first file, directory breakdown and evidence table](docs/what-changed.png)
+## One commit, 18 changed files. Where would you start?
 
-### A 30-second walkthrough
+[Open the sample comparison](https://deepgotnochill-cmd.github.io/Revlyth/changes.html#sample) to review a change to Revlyth itself. No sign-in or API key required.
 
-| Time | Action | What to look for |
+[![Revlyth groups 18 changed files by directory and suggests starting with api/main.py](docs/what-changed.png)](https://deepgotnochill-cmd.github.io/Revlyth/changes.html#sample)
+
+1. **Start with `api/main.py`.** Expand **How this file was selected** to see why Revlyth suggests it. The reading order favors application code and breaks ties alphabetically.
+2. **Narrow the review.** Filter by `src/` to isolate three TypeScript files. The summary still covers all 18 changes.
+3. **Check the diff.** Open [the same comparison on GitHub](https://github.com/deepgotnochill-cmd/Revlyth/compare/54b5a6f53e33754da17a889b314fd4dcd4f1d5b7...4368341a87b2447ce6ebc3cfc568f45eb5a2fa46). The sample uses fixed commits, so you can share it even as `main` moves forward.
+
+For your own review, open [What changed?](https://deepgotnochill-cmd.github.io/Revlyth/changes.html), enter a public repository and two branches, tags, or commit IDs, then select **Compare live**.
+
+## Ask a question you can verify
+
+Paste [Revlyth’s repository URL](https://github.com/deepgotnochill-cmd/Revlyth) into the [analyzer](https://deepgotnochill-cmd.github.io/Revlyth/) and select **Analyze**. In **File explorer**, open `package.json` and add `scripts/assets.mjs` as a related file in **Investigation desk**.
+
+> What runs before `next build`, and which files does that step prepare? Cite both files.
+
+Follow the numbered citations to check the script and its implementation side by side. Edit the answer and choose **Save Markdown** before switching files. The links in your notes keep pointing to the revision you reviewed.
+
+| When you want to… | Open | What to look for |
 | --- | --- | --- |
-| 0–5s | From the dashboard, open **What changed?** and choose **Try it on Revlyth**. | The badge identifies the bundled snapshot and its UTC capture date. |
-| 5–15s | Read the takeaway and expand **How this file was selected**. | There are 18 changed files. Four are under `public/`. The guide suggests `api/main.py` and links to the pinned file. |
-| 15–25s | Filter the evidence by `src/` and sort by deletions. | Three paths remain. Each filename opens its source. The summary continues to describe the full comparison. |
-| 25–30s | Open **Full GitHub comparison**. | Inspect the same immutable revision range on GitHub. To try your own, enter a repository, base and head and choose **Compare live**. |
+| Get oriented | Overview | Recent commits, language breakdown, and the scope of the sample |
+| Find the project’s tooling | File explorer | Configuration files and declared build or test commands |
+| Trace a value across files | Investigation desk | Import suggestions, related tests, and cited source excerpts |
+| Share a review | Recommendations | A Markdown report with the commit ID, observations, and supporting links |
+
+**How much can you trust the result?** Citations let you check the model’s interpretation. Import suggestions can miss aliases or dynamic imports. Live reports sample up to 100 commits and 5,000 paths. Comparisons flag incomplete file lists at GitHub’s 300-file limit.
+
+## How it works
+
+The [Next.js dashboard](app/) runs on GitHub Pages. Your browser reads public data directly from GitHub and pins the file tree to a commit. The [Cloudflare Worker](worker/index.js) handles hosted AI requests through Gemini. The public dashboard runs independently of Render and PostgreSQL.
+
+Hosted AI is rate-limited. Choose **Review source without AI** to inspect the code yourself, or use an on-device model in supported browsers. You can also open [Revlyth.html](Revlyth.html) locally after downloading it to explore the bundled React report offline. Fresh data requires a connection.
+
+## Run locally
+
+Use Node.js 22.14 or later for the dashboard.
+
+```sh
+git clone https://github.com/deepgotnochill-cmd/Revlyth.git
+cd Revlyth
+npm ci
+npm run dev
+```
+
+Open [localhost:3000](http://localhost:3000). Run `npm test`, `npm run typecheck`, and `npm run build` to check your changes.
+
+## Reference
+
+
+<details>
+<summary><strong>Comparison rules and coverage</strong></summary>
 
 ### Comparison data flow and limits
 
@@ -28,17 +76,10 @@ Compare branches, tags or commit SHAs in a public GitHub repository. The Pages d
 - **Optional explanation.** Browsers with an already available on-device LanguageModel may explain the findings using links to the pinned comparison and suggested file. The summary, table and links require no model, backend, downloads or API key. AI prose can be wrong. The analyzer's separate server-backed Investigation desk is unchanged.
 - **Failure behavior.** An invalid ref, unavailable repository, network failure or exhausted quota clears the previous comparison and displays an error. The snapshot button and `changes.html#sample` open saved data. The standalone HTML analyzer keeps its existing offline workflow. The comparison requires serving the static files together over HTTP.
 
-## Open the demo
+</details>
 
-[Launch Revlyth](https://deepgotnochill-cmd.github.io/Revlyth/) to analyze a public repository in your browser. This edition uses anonymous GitHub REST requests and requires no API key. Open Investigation desk, select a source file, and ask a question without signing in. The public demo shares 20 AI review attempts per UTC day.
-
-Download the project and open **Revlyth.html** in a desktop browser. The bundled React report works offline. Enter a public GitHub URL for a fresh report, or choose the Flask or C++ practice shortcut. Press **/** to focus the search field. Hover or keyboard-focus a point in the activity chart to read its date and count.
-
-### Publish the dashboard on GitHub Pages
-
-Place the contents of this folder at your repository root. In **Settings → Pages**, choose **GitHub Actions**. From **Actions**, run **Publish dashboard**. The workflow tests and builds the static dashboard and publishes it on pushes to main or when manually started. Its repository-relative assets support project URLs such as `https://USERNAME.github.io/REPOSITORY/`. The public demo uses GitHub’s anonymous API. For AI answers, run the full stack below.
-
-Use **public/social-preview.png** as the GitHub social preview or upload it as media for the LinkedIn project.
+<details>
+<summary><strong>File explorer and review notes</strong></summary>
 
 ## Explore a project before reviewing it
 
@@ -56,6 +97,38 @@ Use **Edit your notes** to refine the answer. **Ask a follow-up** prepares an ed
 
 The standalone file can read public source with a GitHub connection. Choose **Start notes from these lines** to write and export cited notes without calling the AI service.
 
+</details>
+
+<details>
+<summary><strong>Cross-file questions and analysis limits</strong></summary>
+
+## Trace a question across files
+
+Open the Investigation desk, choose the primary file, then use **Find imports** to suggest related files. You can also add a test or another file directly. Select up to two related files and ask a question such as “Where does the value passed to parseInput come from?” The desk can trace the flow, check assumptions or propose an integration test. Select a numbered reference to open its exact excerpt and follow the link to the pinned GitHub revision. Follow-ups restore the files and include a short, editable summary of the preceding exchange. Export the notes as Markdown before switching the primary file.
+
+Import suggestions use literal relative JavaScript, TypeScript and Python references. This is a text search, so dynamic imports, aliases and ambiguous paths may be missed. When the static snapshot is incomplete, **Find imports** can request that commit's tree from GitHub. Only matched, eligible files become suggestions. A symbol appearing in two files is a lead to inspect, not proof of a runtime call.
+
+For multi-file questions the browser ranks at most six excerpts by imports, shared identifiers, named symbols and the question. An explicit line range targets the primary file. The optional FastAPI backend receives the revision, question and spans, then reads those paths again at that revision. It sends up to 12,000 source characters in one chat request before any bounded retry. Every returned point must reference an excerpt and all files must be covered. The browser compares the returned excerpts with its own copy. If verification fails or the model is unavailable, an eligible device model or a labeled source comparison can still show the evidence. Matching citations cannot prove the interpretation is correct.
+
+For single-file questions, try a backtick-quoted identifier or a call like `parseInput()`. Exact matches prioritize the declaration and nearby uses before semantic retrieval. This works without embedding a new file when the identifier is found.
+
+## Evidence and limits
+
+- Repository counts and language totals reflect GitHub at retrieval time. Open items include open issues and pull requests. Watchers means subscribers.
+- Live history includes at most 100 default-branch commits. The chart counts retrieved commits per UTC day in a selectable window. A zero means zero in the sample. It cannot establish repository-wide inactivity.
+- Tree reads are pinned to the sampled head, capped at 5,000 paths and marked partial when truncated. Empty repositories have no revision. File-presence rules recognize naming conventions and do not assess test coverage or documentation quality.
+- The featured snapshot includes 30 commits and root-level paths. Source endpoint URLs are in `public/featured.json`.
+- On the Python backend, successful reports are cached for five minutes with bounded process memory. Failed requests are retryable. A repository that becomes private may remain in the cache until expiry.
+- File overviews and explicit ranges use one chat request with pinned text. Long overviews sample declarations, so a summary may omit details. For other questions, the optional FastAPI backend sends chunks and the question for embedding together on first use. It stores chunk vectors by repository, revision and path, then retrieves up to four excerpts. Source is never executed. The server checks excerpt IDs and explicit line references. Always compare an interpretation with the cited code.
+- A short provider rate limit gets one bounded retry. Quota failures and long retry windows skip the retry. A failed or unavailable AI service triggers a labeled browser review using already loaded lines or the pinned GitHub file. This mode finds declarations, terms and exact ranges without generating explanations. It requires access to GitHub unless the file is already open. If the source is unavailable, Revlyth reports that and shows no new citations. Identical successful AI questions reuse the editable answer until the file changes.
+- Browsers with an available Prompt API model can generate a second opinion on-device from the pinned evidence. Select **Use on-device AI** to skip the hosted request. When hosted AI is unavailable, an already installed browser model is tried automatically. Downloading a model requires an explicit click and may consume several GB. The browser checks line references against supplied excerpts, but cannot certify the model’s interpretation. **Review source without AI** skips both models. On supported literal CommonJS imports, **Plan tests** also works without either model.
+- Supported UTF-8 source files are limited to 60 KB and 128 overlapping chunks. AI requests have per-process concurrency and request limits. Code explanations require a configured backend.
+
+</details>
+
+<details>
+<summary><strong>Optional FastAPI and PostgreSQL setup</strong></summary>
+
 ## Run the full stack
 
 Install Docker with Compose. From this directory, copy `.env.example` to `.env` and set `POSTGRES_PASSWORD` to a random URL-safe password. Add `OPENAI_API_KEY` to enable explanations. A read-only `GITHUB_TOKEN` increases the GitHub request quota. Use a token restricted to public repository data.
@@ -66,57 +139,10 @@ docker compose up --build
 
 Visit **http://localhost:3000**. Nginx serves the Next.js static export and forwards `/api/` to FastAPI. PostgreSQL and the API are on the internal Compose network. Database initialization creates the vector extension and chunk table on first startup. For an existing database, apply `db/init.sql` with a role allowed to create extensions.
 
-## Analyze a repository
+</details>
 
-1. Enter an HTTPS GitHub repository URL and select **Analyze**.
-2. Use Overview for exact-source metrics, UTC commit samples and language-byte proportions.
-3. Open File explorer or Documentation to inspect files at the sampled Git revision. Recommendations identify their file evidence and flag incomplete trees.
-4. In Investigation desk, choose a text file, ask a question and expand its cited excerpts.
-
-The first screen shows a dated React repository snapshot. Its commit page and root tree are verified against the same revision. Under Analysis scope & sources, review the sample boundaries. Live analyses replace that snapshot only after the GitHub requests succeed.
-
-## Architecture
-
-### Production (GitHub Pages + Cloudflare Worker)
-
-| Layer | Implementation |
-| --- | --- |
-| Frontend | Static Next.js App Router export (`output: 'export'`), React, strict TypeScript, Tailwind CSS and dashboard styles hosted on GitHub Pages |
-| Repository analysis | Browser-to-GitHub REST (`api.github.com`) with pinned revision verification and local source-review fallback |
-| AI backend (`#spark`) | Cloudflare Worker (`worker/index.js`) with `AI_LIMITER` rate limiting and Cloudflare Cache API for validated responses |
-| AI model | Google Gemini (`gemini-flash-lite-latest`) via `GEMINI_API_KEY` Worker secret — zero PostgreSQL or Render dependency |
-
-### Legacy / Optional Self-Hosted Backend (Render + PostgreSQL)
-
-| Layer | Implementation |
-| --- | --- |
-| Repository service | FastAPI, Pydantic and HTTPX against GitHub REST (`api/`, `hosted.py`) |
-| Retrieval | PostgreSQL 17 and `pgvector`, cosine distance within one file and revision (`db/init.sql`, `api/rag.py`) |
-| Models | OpenAI embeddings and chat completions, using server-side `OPENAI_API_KEY` |
-
-The renderer and analysis functions live in `src/`. The Next.js page loads their browser modules. `scripts/assets.mjs` uses Node’s TypeScript erasure to prepare those modules. Next exports the same browser modules for Pages and Docker.
-
-## Trace a question across files
-
-Open the Investigation desk, choose the primary file, then use **Find imports** to suggest related files. You can also add a test or another file directly. Select up to two related files and ask a question such as “Where does the value passed to parseInput come from?” The desk can trace the flow, check assumptions or propose an integration test. Select a numbered reference to open its exact excerpt and follow the link to the pinned GitHub revision. Follow-ups restore the files and include a short, editable summary of the preceding exchange. Export the notes as Markdown before switching the primary file.
-
-Import suggestions use literal relative JavaScript, TypeScript and Python references. This is a text search, so dynamic imports, aliases and ambiguous paths may be missed. When the static snapshot is incomplete, **Find imports** can request that commit's tree from GitHub. Only matched, eligible files become suggestions. A symbol appearing in two files is a lead to inspect, not proof of a runtime call.
-
-For multi-file questions the browser ranks at most six excerpts by imports, shared identifiers, named symbols and the question. An explicit line range targets the primary file. The hosted API receives the revision, question and spans, then reads those paths again at that revision. It sends up to 12,000 source characters in one chat request before any bounded retry. Every returned point must reference an excerpt and all files must be covered. The browser compares the returned excerpts with its own copy. If verification fails or the model is unavailable, an eligible device model or a labeled source comparison can still show the evidence. Matching citations cannot prove the interpretation is correct.
-
-For single-file questions, try a backtick-quoted identifier or a call like `parseInput()`. Exact matches prioritize the declaration and nearby uses before semantic retrieval. This works without embedding a new file when the identifier is found.
-
-## Evidence and limits
-
-- Repository counts and language totals reflect GitHub at retrieval time. Open items include open issues and pull requests. Watchers means subscribers.
-- Live history includes at most 100 default-branch commits. The chart counts retrieved commits per UTC day in a selectable window. A zero means zero in the sample. It cannot establish repository-wide inactivity.
-- Tree reads are pinned to the sampled head, capped at 5,000 paths and marked partial when truncated. Empty repositories have no revision. File-presence rules recognize naming conventions and do not assess test coverage or documentation quality.
-- The featured snapshot includes 30 commits and root-level paths. Source endpoint URLs are in `public/featured.json`.
-- Successful reports are cached for five minutes with bounded process memory. Failed requests are retryable. A repository that becomes private may remain in the cache until expiry.
-- File overviews and explicit ranges use one chat request with pinned text. Long overviews sample declarations, so a summary may omit details. For other questions, Revlyth sends chunks and the question for embedding together on first use. It stores chunk vectors by repository, revision and path, then retrieves up to four excerpts. Source is never executed. The server checks excerpt IDs and explicit line references. Always compare an interpretation with the cited code.
-- A short provider rate limit gets one bounded retry. Quota failures and long retry windows skip the retry. A failed or unavailable AI service triggers a labeled browser review using already loaded lines or the pinned GitHub file. This mode finds declarations, terms and exact ranges without generating explanations. It requires access to GitHub unless the file is already open. If the source is unavailable, Revlyth reports that and shows no new citations. Identical successful AI questions reuse the editable answer until the file changes.
-- Browsers with an available Prompt API model can generate a second opinion on-device from the pinned evidence. Select **Use on-device AI** to skip the hosted request. When hosted AI is unavailable, an already installed browser model is tried automatically. Downloading a model requires an explicit click and may consume several GB. The browser checks line references against supplied excerpts, but cannot certify the model’s interpretation. **Review source without AI** skips both models. On supported literal CommonJS imports, **Plan tests** also works without either model.
-- Supported UTF-8 source files are limited to 60 KB and 128 overlapping chunks. AI requests have per-process concurrency and request limits. Code explanations require a configured backend.
+<details>
+<summary><strong>Development, tests and API endpoints</strong></summary>
 
 ## Development
 
@@ -169,6 +195,11 @@ Keep `OPENAI_API_KEY`, the optional `GITHUB_TOKEN`, and database credentials in 
 
 FastAPI provides the full schemas at `/docs`. GitHub requests go only to the fixed REST host and reject redirects. Tokens remain on the server. For internet-facing AI deployments, place authentication, HTTPS and shared quotas at the ingress, set provider spending limits and schedule retention for older `code_chunks`. The bundled Compose configuration binds the web port to loopback.
 
+</details>
+
+<details>
+<summary><strong>Legacy Render deployment</strong></summary>
+
 ## Legacy: Private AI review on Render (FastAPI + PostgreSQL)
 
 [Start the Render deployment](https://render.com/deploy?repo=https://github.com/deepgotnochill-cmd/Revlyth). The blueprint deploys the Python API and PostgreSQL with pgvector in Singapore. Enter your own OpenAI key in Render's secret field. The hosted workspace uses the username **deep** and the generated **REVIEW_PASSWORD** from your service environment. Open the web service's HTTPS URL and sign in to analyze your repository and ask questions under Investigation desk. The health check and POST /public/explain are public. The public route accepts the same JSON as /api/explain, and reserves a PostgreSQL quota slot before model calls. PUBLIC_AI_DAILY_LIMIT configures the shared daily attempt limit (default 20, zero pauses access). Failed provider calls count toward this limit.
@@ -189,10 +220,16 @@ $body = @{url=$url; revision=$report.head; path='api/analyzer.py'; question='Sug
 Invoke-RestMethod "$origin/api/explain" -Method Post -Headers $headers -ContentType 'application/json' -Body ($body | ConvertTo-Json) | ConvertTo-Json -Depth 8
 ```
 
-## Author
+</details>
 
-[Deep Datta Chaudhury on GitHub](https://github.com/deepgotnochill-cmd)
-
+<details>
+<summary><strong>Publishing from Windows</strong></summary>
 
 ## Release from Windows
 Run `.\deploy.ps1` from a main checkout with Node 22.14+ and Git. It installs the locked dependencies, builds the standalone file and the Pages export, checks references and publishes main. Use `-CheckOnly` to skip Git changes. Add `-LocalDocker` to build and probe localhost before publishing. Copy `.env.example` to `.env` and set a random URL-safe POSTGRES_PASSWORD first for Docker. The new revlyth_data volume starts empty. Back up and migrate any earlier database separately. The old volume is retained.
+
+</details>
+
+---
+
+Built by [Deep Datta Chaudhury](https://github.com/deepgotnochill-cmd) · [Report a bug or suggest a feature](https://github.com/deepgotnochill-cmd/Revlyth/issues)
