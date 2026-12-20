@@ -138,7 +138,7 @@ export async function prepareDevice(){
 }
 // Keep exact line requests scoped. Expand isolated landmarks for questions about flow.
 export function deviceEvidence(lines         ,refs           ){
-  if(!refs.length || refs.some(r=>r.start!==r.end))return refs;
+  if(refs.some(r=>/\.jsonc?$/i.test(r.path)) || !refs.length || refs.some(r=>r.start!==r.end))return refs;
   const packed           =[];
   let remaining=9000;
   for(const ref of refs){
@@ -214,6 +214,34 @@ export function sourceReview(path       , lines         , question       , style
   const overview=/\b(?:what does this file do|main responsibility|summari[sz]e this file|explain this file)\b/i.test(prompt);
   const terms=prompt.toLowerCase().match(/[a-z_$][\w$]{2,}/g)?.filter(t=>
     !/^(what|the|this|that|file|for|how|does|and|are|with|lines?|cite|relevant|which|from|show|can|explain|please|suggest|visible|justify|behavior|handle)$/.test(t))||[];
+  if(/\.jsonc?$/i.test(path)){
+    // Preserve original line numbers, whitespace and comments for citation checks.
+    const raw=lines.join('\n');
+    if(!raw.trim())throw Error('This JSON file is empty. Choose another file.');
+    const fields=lines.flatMap((line,index)=>{
+      const key=/^\s*"((?:[^"\\]|\\.)*)"\s*:/.exec(line)?.[1];
+      return key===undefined?[]:[{index,key}];
+    });
+    const match=overview?undefined:fields.find(f=>terms.some(t=>f.key.toLowerCase().includes(t)));
+    const start=match?.index??lines.findIndex(line=>line.trim());
+    const first=raw.length<=9000 && lines.length<=100?0:start;
+    let end=first, size=0;
+    while(end<lines.length && end-first<100 && size+lines[end].length<=9000){
+      size+=lines[end++].length+1;
+    }
+    if(end===first)throw Error('This JSON line exceeds the automatic excerpt limit. Select a shorter range or a formatted file.');
+    const ref=cite(first+1,end);
+    const keys=fields.filter(f=>f.index>=first && f.index<end).slice(0,6);
+    let summary='JSON source excerpt';
+    try{
+      const data=JSON.parse(raw);
+      summary=Array.isArray(data)?'JSON array':data!==null && typeof data==='object'?'JSON object':'JSON value';
+    }catch{summary='Source excerpt (comments or non-standard JSON syntax)'}
+    const detail=keys.map(f=>'L'+(f.index+1)+' - "'+f.key+'"').join('\n');
+    return {answer:summary+' in '+path+' (lines '+ref.start+'-'+ref.end+').\n'+
+      (detail||ref.excerpt)+(tests?'\nCheck the cited values against the schema expected by the consuming application.':''),
+      sources:[ref]};
+  }
   const found=new Map                                                   ();
   let block=false;
   lines.forEach((raw,i)=>{

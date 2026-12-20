@@ -114,3 +114,24 @@ test('public ETags revalidate a response and refresh quota on 304',async t=>{
   assert.deepEqual(await request(url),await request(url));
   assert.match(quota.text,/47 requests left.*resets/);
 });
+
+test('JSON overview cites exact configuration without a manual range',()=>{
+  const path='.devcontainer/devcontainer.json';
+  const lines=['{','  "name": "pallets/flask",','  "image": "python:3",','  "customizations": {}','}'];
+  const result=sourceReview(path,lines,'What does this file do, and which lines show it?');
+  assert.match(result.answer,/image/);
+  assert.deepEqual(result.sources,[{path,start:1,end:5,excerpt:lines.join('\n')}]);
+  assert.equal(sourceReview(path,lines,'Explain lines 2-3').sources[0].excerpt,lines.slice(1,3).join('\n'));
+});
+
+test('JSON evidence supports arrays, minified input, comments and late keys',()=>{
+  for(const raw of ['[]','{"key":"'+'x'.repeat(3000)+'"}','// config\n{"key":true,}']){
+    const result=sourceReview('config.json',raw.split('\n'),'Explain this file');
+    assert.equal(deviceEvidence(raw.split('\n'),result.sources)[0].excerpt,raw);
+  }
+  const lines=['{',...Array.from({length:150},(_,i)=>'  "k'+i+'": 0,'),'  "target": true','}'];
+  const ref=sourceReview('config.json',lines,'Where is target?').sources[0];
+  assert.equal(ref.start,152);
+  assert.equal(ref.excerpt,lines.slice(151).join('\n'));
+  assert.throws(()=>sourceReview('config.json',[' '],'Explain this file'),/empty/);
+});

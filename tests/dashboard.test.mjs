@@ -4,13 +4,13 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 
 // Exercise the distributable without network access or a server.
-async function openDashboard(hash = '', fetch, LanguageModel) {
+async function openDashboard(hash = '', fetch, LanguageModel, origin='') {
   const html = await readFile('Revlyth.html', 'utf8');
   const script = html.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
   const events = {};
   const windowEvents = {};
   const documentEvents = {};
-  const location = {hash};
+  const location = {hash,origin};
   const classes = new Set();
   let focus = '';
   const root = {
@@ -387,4 +387,40 @@ test('limited analysis keeps the saved report available without retry',async()=>
   assert.equal(calls,1);
   assert.match(app.root.innerHTML,/Showing saved react\/react snapshot/);
   assert.match(app.root.innerHTML,/252.9K/);
+});
+
+test('a slow hosted backend keeps the snapshot navigable through timeout',async()=>{
+  const pending=Promise.withResolvers();
+  const app=await openDashboard('',()=>pending.promise);
+  app.events.input({target:{id:'repo',value:'https://github.com/pallets/flask'}});
+  const request=app.events.submit({preventDefault(){},target:{id:'analyze'}});
+  assert.match(app.root.innerHTML,/Starting backend/);
+  app.click({view:'activity'});
+  assert.match(app.root.innerHTML,/Commit activity/);
+  assert.match(app.root.innerHTML,/Saved snapshot/);
+  pending.reject(new DOMException('Timed out','TimeoutError'));
+  await request;
+  assert.match(app.root.innerHTML,/Service unavailable.*saved react\/react snapshot/);
+});
+
+test('hosted Explain this file submits JSON and displays verified AI citations',async()=>{
+  const path='flow-typed.config.json';
+  const {size}=JSON.parse(await readFile('public/featured.json','utf8')).files.find(f=>f.path===path);
+  const raw=JSON.stringify({image:'python:3',customizations:{}},null,2).padEnd(size);
+  let calls=0;
+  const app=await openDashboard('#spark',async(url,init)=>{
+    if(url.startsWith('https://api.github.com/'))return Response.json({
+      path,type:'file',size,encoding:'base64',content:Buffer.from(raw).toString('base64')
+    });
+    calls++;
+    const {sources}=JSON.parse(init.body);
+    assert.deepEqual(sources,[{path,start:1,end:raw.split('\n').length,excerpt:raw}]);
+    return Response.json({answer:'The image uses Python 3 [1].',sources});
+  },undefined,'https://deepgotnochill-cmd.github.io');
+  app.events.change({target:{id:'source',value:path}});
+  app.events.input({target:{id:'question',value:'What does this file do, and which lines show it?'}});
+  await app.events.submit({preventDefault(){},target:{id:'explain'}});
+  assert.equal(calls,1);
+  assert.match(app.root.innerHTML,/The image uses Python 3/);
+  assert.match(app.root.innerHTML,/AI answer/);
 });
