@@ -18,7 +18,7 @@ async function openDashboard(hash = '', fetch, LanguageModel) {
     insertAdjacentHTML(position,html){this.opening=html},
     addEventListener: (name, callback) => { events[name] = callback; },
     querySelector: selector => ({
-      setAttribute() {},
+      setAttribute() {}, scrollIntoView() {},
       focus() { focus = selector; },
     }),
   };
@@ -366,4 +366,25 @@ test('stale and empty histories explain every window without drawing a flat char
      assert.doesNotMatch(app.root.innerHTML,/class="sample-point"/);
    }
  }
+});
+
+test('30-day snapshot distinguishes older dates and singular commits',async()=>{
+  const app=await openDashboard('#activity');
+  app.click({days:'30'});
+  assert.match(app.root.innerHTML,/2026-11-09, Outside sample/);
+  assert.match(app.root.innerHTML,/2026-11-19, 1 commit"/);
+  assert.doesNotMatch(app.root.innerHTML,/\b1 commits\b/);
+});
+
+test('limited analysis keeps the saved report available without retry',async()=>{
+  let calls=0;
+  const app=await openDashboard('',async()=>{
+    calls++;
+    return Response.json({}, {status:429});
+  });
+  app.events.input({target:{id:'repo',value:'https://github.com/example/project'}});
+  await app.events.submit({preventDefault(){},target:{id:'analyze'}});
+  assert.equal(calls,1);
+  assert.match(app.root.innerHTML,/Showing saved react\/react snapshot/);
+  assert.match(app.root.innerHTML,/252.9K/);
 });

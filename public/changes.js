@@ -6,7 +6,7 @@ let active, summary, controller;
 const assign=(s,v)=>{$(s).textContent=v};
 function rows(){
   const files=sortFiles(summary.files,$('#sort').value,$('#filter').value);
-  assign('#shown',files.length+' of '+summary.files.length+' returned paths · Unknown line counts appear as —.');
+  assign('#shown',files.length+' of '+summary.files.length+' returned '+(summary.files.length===1?'path':'paths')+' · Unknown line counts appear as —.');
   $('tbody').replaceChildren(...files.map(f=>{
     const tr=el('tr',''),path=el('td','');
     path.append(link(f.path,fileURL(active,f)));
@@ -44,7 +44,7 @@ function show(d){
   assign('#size',n ? n+' changed '+(n===1?'file':'files')+(s.partial?' among returned files':'')+'.' : s.partial?'No file evidence returned.':d.status==='identical'?'Identical revisions.':'No changed files.');
   assign('#lines',!n && s.partial ? 'Line totals are unavailable because GitHub did not supply usable file evidence.' : (s.missing?'Reported counts: ':'')+'+'+s.add+' additions and '+s.del+' deletions'+(s.partial||s.missing?' among returned files':'')+'.'+(s.missing?' Unknown counts are excluded.':'')+(s.partial?' Coverage may be incomplete.':''));
   const ties=s.areas.filter(x=>x[1]===s.areas[0]?.[1]);
-  assign('#area',ties.length===1?ties[0][0]+' accounts for '+ties[0][1]+' of the '+n+' returned paths.':ties.length?'The largest groups are tied at '+ties[0][1]+' paths each: '+ties.slice(0,4).map(x=>x[0]).join(', ')+(ties.length>4?' and '+(ties.length-4)+' more':'')+'.':'There are no paths to group.');
+  assign('#area',ties.length===1?ties[0][0]+' accounts for '+ties[0][1]+' of the '+n+' returned '+(n===1?'path':'paths')+'.':ties.length?'The largest groups are tied at '+ties[0][1]+' paths each: '+ties.slice(0,4).map(x=>x[0]).join(', ')+(ties.length>4?' and '+(ties.length-4)+' more':'')+'.':'There are no paths to group.');
   $('#pick').replaceChildren(s.first?link(s.first.path,fileURL(d,s.first)):el('span','No file to recommend.'));
   $('#full').href=compareURL(d);
   $('#bars').replaceChildren(...s.areas.slice(0,6).map(([name,num])=>{
@@ -63,7 +63,13 @@ async function load(sample){
     else d=await liveComparison($('#repo').value,$('#base').value,$('#head').value,AbortSignal.any([c.signal,AbortSignal.timeout(20000)]));
     if(c!==controller)return;
     assign('#message','');show(d);
-  }catch(e){if(c===controller)assign('#message',(sample?'Snapshot unavailable. ':'Live comparison failed. ')+(e.message||'Check your connection and retry.'))}
+  }catch(e){if(c!==controller)return;
+    if(!sample && [403,429].includes(e.status)){
+      await load(true);
+      if(active)assign('#message','GitHub access limited. Showing the bundled Revlyth comparison.');
+      return;
+    }
+    assign('#message',(sample?'Snapshot unavailable. ':'Live comparison failed. ')+(e.message||'Check your connection and retry.'))}
 }
 $('#sample').onclick=()=>load(true);
 $('form').onsubmit=e=>{e.preventDefault();load(false)};

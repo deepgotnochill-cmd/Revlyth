@@ -1,3 +1,5 @@
+import {writeFileSync} from 'node:fs';
+writeFileSync('out/.nojekyll','');
 import {introCSS, introMarkup} from '../src/intro.ts';
 import {readFileSync,statSync,readdirSync} from 'node:fs';
 import {join,relative,resolve,sep} from 'node:path';

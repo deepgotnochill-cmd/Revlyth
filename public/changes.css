@@ -68,3 +68,10 @@ header a{font-size:14px}
 header{height:74px;position:sticky;top:0;z-index:2;background:#050506df;backdrop-filter:blur(16px)}
 #result{scroll-margin-top:80px}button{border-radius:40px}input,select{border-radius:10px}
 #lines,td{font-family:var(--mono)}.spread>*{min-width:0}h1,h2{font-weight:550}
+
+@media(max-width: 480px){
+  :is(main,header,section,article,aside,form,nav,div,details) > * {min-width:0}
+  pre,code,.cli,.revision,.fileName,.diffHeader,.tableWrap {max-width:100%;overflow-x:auto}
+  a,h1,h2,h3,h4,td,summary {overflow-wrap:anywhere}
+  select,input {max-width:100%}
+}

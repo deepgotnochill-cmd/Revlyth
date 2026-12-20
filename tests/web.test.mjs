@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {deviceEvidence,deviceReview,sourceReview,slug,buckets,signals,safe,loadRepo} from '../src/model.ts';
+import {request,quota,deviceEvidence,deviceReview,sourceReview,slug,buckets,signals,safe,loadRepo} from '../src/model.ts';
 test('URL allowlist rejects userinfo, ports, extra paths, and traversal',()=>{
   for(const url of ['https://github.com.evil.test/a/b','https://github.com/x/..','https://a@github.com/x/y','https://github.com/a/b?x','https://github.com:443/a/b','https://github.com/a/b/tree/main']) assert.throws(()=>slug(url));
   assert.equal(slug(' https://github.com/deep/my-app.git/ '),'deep/my-app');
@@ -98,4 +98,19 @@ test('on-device context stays within the pinned text and skips overlapping landm
   const context=deviceEvidence(lines,refs);
   assert.deepEqual(context.map(s=>[s.start,s.end]),[[2,13],[15,15]]);
   for(const s of context)assert.equal(s.excerpt,lines.slice(s.start-1,s.end).join('\n'));
+});
+
+test('public ETags revalidate a response and refresh quota on 304',async t=>{
+  const store=new Map();
+  globalThis.localStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)};
+  t.after(()=>{delete globalThis.localStorage});
+  const url='https://api.github.com/repos/example/project';
+  let calls=0;
+  t.mock.method(globalThis,'fetch',async (_,init)=>{
+    if(!calls++)return Response.json({private:false},{headers:{etag:'"version"'}});
+    assert.equal(init.headers['If-None-Match'],'"version"');
+    return new Response(null,{status:304,headers:{'x-ratelimit-remaining':'47','x-ratelimit-reset':'1800000000'}});
+  });
+  assert.deepEqual(await request(url),await request(url));
+  assert.match(quota.text,/47 requests left.*resets/);
 });

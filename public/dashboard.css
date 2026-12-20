@@ -384,3 +384,10 @@ header nav :hover,.workspace button:hover,.workspace [aria-pressed=true]{color:w
  .workspace button:has(small) span{display:none}
  .workspace small{display:inline;font:inherit}
 }
+
+@media(max-width: 480px){
+  :is(main,header,section,article,aside,form,nav,div,details) > * {min-width:0}
+  pre,code,.cli,.revision,.fileName,.diffHeader,.tableWrap {max-width:100%;overflow-x:auto}
+  a,h1,h2,h3,h4,td,summary {overflow-wrap:anywhere}
+  select,input {max-width:100%}
+}

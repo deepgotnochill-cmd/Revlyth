@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>What changed? · Revlyth</title><link rel="icon" href="./revlyth.svg"><link rel="stylesheet" href="./changes.css"></head>
-<body><header><a class="brand" href="./"><img src="./revlyth.svg" width="28" height="28" alt=""> Revlyth</a><a href="./">Analyze repo →</a></header>
+<body><header><a class="brand" href="./"><img src="./revlyth.svg" width="28" height="28" alt=""> Revlyth</a><a href="./">Analyze repo →</a></header><small data-quota role="status"></small>
 <main><section class="intro"><div class="kicker">REVLYTH &nbsp; / &nbsp; REVISION DIFFS</div><h1>What changed<span>?</span></h1><p>Compare two branches, tags or commits. See which files changed and where to start reading.</p><button id="sample" class="primary">Try it on Revlyth <span aria-hidden="true">→</span></button></section>
 <form><label>Public repository<input id="repo" placeholder="owner/repository" required maxlength="240"></label><label>Base revision<input id="base" placeholder="branch, tag or SHA" required maxlength="250"></label><label>Head revision<input id="head" placeholder="branch, tag or SHA" required maxlength="250"></label><button>Compare live ↗</button></form>
 <p id="message" role="status"></p><section id="result" hidden aria-label="Comparison result"><div class="meta"><span class="kicker">REVLYTH &nbsp; / &nbsp; WHAT CHANGED?</span><strong id="mode"></strong><span id="range"></span></div>

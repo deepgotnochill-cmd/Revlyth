@@ -387,6 +387,13 @@ header nav :hover,.workspace button:hover,.workspace [aria-pressed=true]{color:w
  .workspace button:has(small) span{display:none}
  .workspace small{display:inline;font:inherit}
 }
+
+@media(max-width: 480px){
+  :is(main,header,section,article,aside,form,nav,div,details) > * {min-width:0}
+  pre,code,.cli,.revision,.fileName,.diffHeader,.tableWrap {max-width:100%;overflow-x:auto}
+  a,h1,h2,h3,h4,td,summary {overflow-wrap:anywhere}
+  select,input {max-width:100%}
+}
 </style><style>html { scrollbar-gutter: stable; background: #000 }
 html:has(.ri-veil:not(.ri-exit)) { overflow: hidden; overscroll-behavior: none }
 .ri-veil {
@@ -611,7 +618,7 @@ html:has(.ri-veil:not(.ri-exit)) { overflow: hidden; overscroll-behavior: none }
     console.warn('Revlyth intro skipped', error);
   }
 })();
-</script></div><main id="revlyth" data-portable="true"><noscript>Enable JavaScript to analyze a repository.</noscript></main><script type="module">
+</script></div><main id="revlyth" data-portable="true"><noscript><style>#revlyth-intro{display:none!important}html,body{overflow:auto!important}</style><article><h1>Revlyth</h1><p>Understand a public GitHub repository in minutes.</p><p>Explore GitHub activity, compare revisions and trace imports with source citations.</p><p>Preview the saved react/react snapshot with JavaScript enabled, or <a href="https://github.com/react/react/tree/33e52451f2ab39e0a4d186256b2b4d55277e6041">browse the sampled revision</a>.</p></article></noscript></main><script type="module">
 
 
 function slug(input       ){
@@ -620,14 +627,44 @@ function slug(input       ){
   if(!repo || repo==='.' || repo==='..'||repo.length>100)throw Error('Enter a public URL such as https://github.com/pallets/flask.');
   return m [1]+'/'+repo;
 }
+const quota={text:''};
+function browserToken(){
+  try{return sessionStorage.getItem('revlyth.github')||''}catch{return ''}
+}
 async function request(url       , init            ={}){
-  const r=await fetch(url,{...init,signal:AbortSignal.timeout(45000)});
+  const github=url.startsWith('https://api.github.com/repos/');
+  const headers                      ={...init.headers                         };
+  const token=github && browserToken();
+  if(token)headers.Authorization='Bearer '+token;
+  // Persist public responses only. Never share authenticated data across sessions.
+  const key=github && !token && !init.method ? 'revlyth.v1:'+url : '';
+  let saved;
+  if(key)try{
+    saved=JSON.parse(localStorage.getItem(key)||'null');
+    if(saved?.etag)headers['If-None-Match']=saved.etag;
+  }catch{/* Storage may be disabled. */}
+  const r=await fetch(url,{...init,headers,signal:init.signal||AbortSignal.timeout(github?20000:75000)});
+  if(github){
+    const remaining=r.headers?.get('x-ratelimit-remaining');
+    const reset=r.headers?.get('x-ratelimit-reset');
+    if(remaining!=null){
+      quota.text='GitHub · '+remaining+' requests left'+(reset?' · resets '+new Date(Number(reset)*1000).toLocaleTimeString():'');
+      if(typeof document!=='undefined')document.querySelectorAll?.('[data-quota]').forEach(el=>el.textContent=quota.text);
+    }
+    if(r.status===304 && saved)return saved.data;
+  }
   if(!r.ok){
     const body=await r.json().catch(()=>({}));
     const detail=typeof body.detail==='string'?body.detail:undefined;
-    throw Object.assign(Error(detail || ({403:'GitHub rate limit or access restriction. Try again later.',404:'Repository unavailable. Check that the URL points to a public repository.',429:'Request limit reached. Try again later.'}                         )[r.status] || 'The service could not complete this request.'),{status:r.status});
+    throw Object.assign(Error(detail || ({401:'Check or clear the GitHub token in GitHub access.',403:'GitHub rate limit or access restriction. Try again later.',404:'Repository unavailable. Check that the URL points to a public repository.',429:'GitHub rate limit reached. Try again later.'}                         )[r.status] || 'The service could not complete this request.'),{status:r.status});
   }
-  return r.json();
+  const data=await r.json();
+  const etag=key && r.headers?.get('etag');
+  if(etag && data?.private!==true)try{
+    const value=JSON.stringify({etag,data});
+    if(value.length<1000000)localStorage.setItem(key,value);
+  }catch{/* Quota exceeded. Keep the live result. */}
+  return data;
 }
 
 const cache=new Map                                     ();
@@ -636,7 +673,7 @@ async function loadRepo(url       ,api       )                {
   if(cached && cached.expires>Date.now()) return cached.data;
   let data       ;
   if(api){
-    data=await request(api+'/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})});
+    data=await request(api+'/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:'https://github.com/'+name})});
   }else{
     const root='https://api.github.com/repos/'+name;
     const meta=await request(root);
@@ -646,8 +683,10 @@ async function loadRepo(url       ,api       )                {
     const [languages,tree]=await Promise.all([request(root+'/languages'),head?request(root+'/git/trees/'+head+'?recursive=1'):{tree:[],truncated:false}]);
     data={full_name:meta.full_name,url:meta.html_url,description:meta.description||'',stars:meta.stargazers_count,forks:meta.forks_count,open_items:meta.open_issues_count,watchers:meta.subscribers_count,default_branch:meta.default_branch,license:meta.license?.spdx_id||null,archived:meta.archived,pushed_at:meta.pushed_at,analyzed_at:new Date().toISOString(),languages,head,files:tree.tree.slice(0,5000),truncated:tree.truncated||tree.tree.length>5000,commits:commits.map(c=>({sha:c.sha,date:c.commit.committer.date,message:c.commit.message.split('\n')[0]}))};
   }
-  if(cache.size>=8)cache.delete(cache.keys().next().value );
-  cache.set(key,{data,expires:Date.now()+300000});return data;
+  while(cache.size>6)cache.delete(cache.keys().next().value );
+  const entry={data,expires:Date.now()+300000};
+  cache.set(key,entry);
+  cache.set(data.full_name.toLowerCase(),entry);return data;
 }
 function buckets(commits         ,end     ,days       ){
   const day=86400000, last=Date.UTC(end.getUTCFullYear(),end.getUTCMonth(),end.getUTCDate()), first=last-(days-1)*day;
@@ -1026,7 +1065,7 @@ function launchEvidence(){
  const pages=[
    {title:'Open the source',body:starts.map(f=>`<button data-investigate="${h(f.path)}">${ic('file',15)}<span>${h(f.path)}</span>↗</button>`).join('')||'<p>No eligible files in this sample.</p>'},
    {title:'Read the latest change',body:commit?`<a class="plateLink" href="${h(report.url)}/commit/${h(commit.sha)}" target="_blank" rel="noreferrer"><small>${h(commit.sha.slice(0,7))}</small><span>${h(commit.message)}</span> ↗</a>`:'<p>No sampled commits.</p>'},
-   {title:'Walk the file map',body:`<p>${report.files.length} indexed paths · ${report.truncated?'partial tree':'returned tree'}</p><button data-view="folder">Open file explorer ↗</button>`}
+   {title:'Walk the file map',body:`<p>${report.files.length} indexed ${plural(report.files.length,'path')} · ${report.truncated?'partial tree':'returned tree'}</p><button data-view="folder">Open file explorer ↗</button>`}
  ];
  const page=pages[plate];
  return `<aside class="launchEvidence plate plate${plate}" aria-label="Repository field guide" aria-roledescription="carousel" tabindex="0">
@@ -1055,22 +1094,33 @@ const capabilities=[
  ['terminal','Static + Docker modes','Run in a browser or host the full stack.'],
  ['file','Markdown export','Save review notes with source links.'],
  ['eye','Zero-key snapshot mode','Explore a saved revision offline.'],
- ['code','Keyboard-first UX','Press / or Ctrl K to switch repositories.']
+ ['code','Keyboard-first UX','Press / to switch repositories.']
 ];
 const example='deepgotnochill-cmd/Revlyth';
 const diffRange='54b5a6f...4368341';
 const traceLine="import {importLinks,traceEvidence,verifyTrace} from './trace.ts';";
+const pinnedExample='4368341a87b2447ce6ebc3cfc568f45eb5a2fa46';
+function modeLabel(live       ){
+ return live && !featured && globalThis.navigator?.onLine!==false?'Live backend':'Static snapshot';
+}
+function sampleAnswer(){
+ return `<details class="scope" open><summary>Static snapshot · Revlyth example</summary>
+ <p>Which helpers does the dashboard import from the trace module?</p>
+ <pre>${h(traceLine)}</pre>
+ <a href="https://github.com/${example}/blob/${pinnedExample}/src/dashboard.ts#L2">src/dashboard.ts:2 at ${pinnedExample.slice(0,7)}</a></details>`;
+}
 function showcase(r       ){
  const sha=h(r.head.slice(0,7)),repo=h(r.full_name);
  const data=buckets(r.commits,new Date(r.analyzed_at),14);
  const peak=Math.max(1,...data.map(b=>b.count));
- const graph=data.map(b=>`<i title="${b.date} · ${b.count}" style="height:${Math.max(2,100*b.count/peak)}%"></i>`).join('');
+ const sampleStart=sampledFrom(r);
+ const graph=data.map(b=>`<i title="${b.date} · ${b.date<sampleStart?'Outside sample':b.count}" style="height:${Math.max(2,100*b.count/peak)}%"></i>`).join('');
  const imports=importLinks({path:'src/dashboard.ts',lines:[traceLine]},new Set(['src/trace.ts']));
  const panels=[
- [`repos/${repo}`,`<div class="mini"><div>${ic('github')} ${repo}<small>${featured?'Saved snapshot':'Analyzed'} · ${sha}</small><strong>${compact(r.stars)} stars</strong>${r.files.length} paths indexed</div>${data.some(d=>d.count)?`<div class="columns" aria-label="14 days of sampled commits">${graph}</div>`:'<small>No sampled commits in 14 days.</small>'}</div>`],
+ [`repos/${repo}`,`<div class="mini"><div>${ic('github')} ${repo}<small>${featured?'Saved snapshot':'Analyzed'} · ${sha}</small><strong>${compact(r.stars)} ${plural(r.stars,'star')}</strong>${r.files.length} ${plural(r.files.length,'path')} indexed</div>${data.some(d=>d.count)?`<div class="columns" aria-label="14 days of sampled commits">${graph}</div>`:'<small>No sampled commits in 14 days.</small>'}</div>`],
  [`repos/${example}/compare/${diffRange}`,`<small>Revlyth · saved comparison</small><pre>${diffRange}\n<b>+1308</b>  −81   /   18 files\napi/main.py    <b>+8</b>  −1</pre><a href="${changes}#sample">Inspect files →</a>`],
- [`repos/${repo}/git/trees/${r.head}`,`<small>${repo} · ${sha}</small>${r.files.slice(0,5).map(f=>`<div>${ic(f.type==='tree'?'folder':'file',14)} ${h(f.path)}</div>`).join('')}<button data-view="folder">Explore files →</button>`],
- [`repos/${example}/contents/src/dashboard.ts`,`<small>Revlyth · src/dashboard.ts:2</small><pre><b>import</b> { importLinks, traceEvidence, verifyTrace }\n  <b>from</b> './trace.ts'</pre>${imports.map(link=>`Resolved → ${h(link.path)}`).join('')}<br><button data-view="spark">Trace across files →</button>`]
+ [r.head?`repos/${repo}/git/trees/${r.head}`:`repos/${repo}`,`<small>${repo} · ${sha}</small>${r.files.slice(0,5).map(f=>`<div>${ic(f.type==='tree'?'folder':'file',14)} ${h(f.path)}</div>`).join('')}<button data-view="folder">Explore files →</button>`],
+ [`repos/${example}/contents/src/dashboard.ts?ref=${pinnedExample}`,`<small>Revlyth · src/dashboard.ts:2</small><pre>${h(traceLine)}</pre>${imports.map(link=>`Resolved → ${h(link.path)}`).join('')}<br><button data-view="spark">Trace across files →</button>`]
  ];
  return `<section class="bezel" aria-label="Repository preview">
  <div class="switch">${['Overview','Commit Diff','File Tree','Trace Imports'].map((name,i)=>`<button data-tab="${i}" aria-pressed="${i===0}">${name}</button>`).join('')}<i></i></div>
@@ -1080,34 +1130,44 @@ function showcase(r       ){
  <details open><summary>Trace across files</summary>src/dashboard.ts → src/trace.ts</details>
  <details><summary>Read pinned source</summary><code>${h(traceLine)}</code></details>
  <details><summary>Explain code</summary>The dashboard imports the relative path resolver from trace.ts. <a href="https://github.com/${example}/blob/1fab2db/src/dashboard.ts#L2">[dashboard.ts:2]</a></details>
- <button data-view="spark">Ask Revlyth ↗</button></article>
+ <button data-view="spark">Ask Revlyth <small>${modeLabel(explainApi)}</small> ↗</button></article>
  <article><h2>Revision diffs</h2><p>Revlyth · saved three-dot comparison</p><code>${diffRange}</code><strong>+1308 <span>−81</span></strong>
  <details><summary>Open first · api/main.py</summary>Source paths rank above tests and documentation. Ties follow filename order.</details>
  <a href="${changes}#sample">Open comparison ↗</a></article></div>
- <section class="cap">${capabilities.map(([icon,title,copy])=>`<article>${ic(icon,22)}<h3>${title}</h3><p>${copy}</p></article>`).join('')}</section>${launchEvidence()}`;
+ <section class="cap">${capabilities.map(([icon,title,copy])=>`<article>${ic(icon,22)}<h3>${title==='pgvector RAG'?`<button data-view="spark">${title} · ${modeLabel(api)}</button>`:title}</h3><p>${copy}</p></article>`).join('')}</section>${launchEvidence()}`;
 }
 function hero(){return `<section class="introStage">${streams()}<div>
- <h1><span>Read between</span><span>the commits.</span></h1>
+ <h1><span>Read between</span> <span>the commits.</span></h1>
  <p>Trace a change from a GitHub commit to the lines behind it.</p>
   <form id="analyze" aria-busy="${busy}"><label class="urlfield">${ic('github',19)}<input id="repo" type="text" aria-label="Public GitHub repository URL" placeholder="GitHub repository URL" required maxlength="300" value="${h(query)}"></label><button class="primary" ${busy?'disabled':''}>${ic('scan',17)}${busy?'Analyzing…':'Analyze'}</button></form>
   ${error?`<div class="notice" role="alert">${h(error)}</div>`:''}
-  <div class="samples"><span>Try a repo</span>${['pallets/flask','facebook/react','deepgotnochill-cmd/cpp-practice'].map(n=>`<button data-sample="${n}" ${busy?'disabled':''}>${n}</button>`).join('')}</div>
+  <details class="scope"><summary>GitHub access · ${browserToken()?'token set':'optional'}</summary>
+  <form id="githubAccess"><label>Public repositories only · use a read-only token for this tab
+  <input type="password" autocomplete="off" id="githubToken" placeholder="Leave blank to clear"></label><button>Save</button></form></details>
+  <div class="samples"><span>Try a repo</span>${['pallets/flask','react/react','deepgotnochill-cmd/cpp-practice'].map(n=>`<button data-sample="${n}" ${busy?'disabled':''}>${n}</button>`).join('')}</div>
  <a href="${changes}">Compare revisions →</a></div></section>${report?showcase(report):''}`}
-function head(){return report?`<div class="repohead"><div><div class="repoTitle"><span class="repoicon">${ic('github',21)}</span><h2>${h(report.full_name.split('/')[0])}<i> / </i><strong>${h(report.full_name.split('/')[1])}</strong></h2><span class="badge">Public</span></div><p>${h(report.description)}</p><div class="revision">${ic('branch',14)}<span>${h(report.default_branch)}</span>${report.head ? `<a href="${h(report.url)}/commit/${h(report.head)}" target="_blank" rel="noreferrer" aria-label="View analyzed commit ${h(report.head)}">${h(report.head.slice(0,7))} ${ic('link',12)}</a>` : ''}</div></div><div class="stamp"><span class="badge source">${ic('time',13)} ${featured?'Saved snapshot':'Analyzed'}</span><small>${date(report.analyzed_at)} UTC</small>${view==='overview' && report.files.some(reviewable)?`<button class="primary openDesk" data-view="spark">${ic('spark',15)} Ask Revlyth</button>`:''}</div></div>`:''}
-function stats(r       ){return `<div class="stats">${[['star','Stars',r.stars,'gold'],['branch','Forks',r.forks,'purple'],['issue','Open items',r.open_items,'green'],['eye','Watchers',r.watchers,'blue']].map(([key,label,val,color])=>`<article class="stat"><div><span class="metricicon ${color}">${ic(String(key),17)}</span><span>${label}</span></div><b title="${Number(val).toLocaleString()}">${compact(Number(val))}</b></article>`).join('')}</div>`}
+function head(){return report?`<div class="repohead"><div><div class="repoTitle"><span class="repoicon">${ic('github',21)}</span><h2>${h(report.full_name.split('/')[0])}<i> / </i><strong>${h(report.full_name.split('/')[1])}</strong></h2><span class="badge">Public</span></div><p>${h(report.description)}</p><div class="revision">${ic('branch',14)}<span>${h(report.default_branch)}</span> ${report.head ? `<a href="${h(report.url)}/commit/${h(report.head)}" target="_blank" rel="noreferrer" aria-label="View analyzed commit ${h(report.head)}">${h(report.head.slice(0,7))} ${ic('link',12)}</a>` : ''}</div></div><div class="stamp"><span class="badge source">${ic('time',13)} ${featured?'Saved snapshot':'Analyzed'}</span><small>${date(report.analyzed_at)} UTC</small>${view==='overview' && report.files.some(reviewable)?`<button class="primary openDesk" data-view="spark">${ic('spark',15)} Ask Revlyth <small>${modeLabel(explainApi)}</small></button>`:''}</div></div>`:''}
+function stats(r       ){return `<div class="stats">${[['star','Stars',r.stars,'gold'],['branch','Forks',r.forks,'purple'],['issue','Open items',r.open_items,'green'],['eye','Watchers',r.watchers,'blue']].map(([key,label,val,color])=>`<article class="stat"><div><span class="metricicon ${color}">${ic(String(key),17)}</span><span>${label}${key==='issue'?' <small title="GitHub open_issues_count">(issues + PRs)</small>':''}</span></div><b title="${Number(val).toLocaleString()}">${compact(Number(val))}</b></article>`).join('')}</div>`}
+function plural(n       ,word       ){return word+(n===1?'':'s')}
+function sampledFrom(r       ){
+ return r.commits.map(c=>c.date.slice(0,10)).sort()[0]||'';
+}
 function activity(r       ){
  const data=buckets(r.commits,new Date(r.analyzed_at),days),max=Math.max(1,...data.map(d=>d.count)),x=(i       )=>36+i*458/(data.length-1),y=(n       )=>115-90*n/max;
  const latest=Math.max(...r.commits.map(c=>Date.parse(c.date)).filter(t=>t<=Date.parse(r.analyzed_at)));
  const empty=!data.some(d=>d.count);
- const pts=data.map((d,i)=>`${x(i)},${y(d.count)}`).join(' ');
- return `<section class="panel chartpanel"><div class="panelhead"><h3>${ic('activity')} Commit activity</h3><div class="period" role="group" aria-label="Activity period">${[7,14,30].map(n=>`<button data-days="${n}" aria-pressed="${n===days}">${n}D</button>`).join('')}</div></div><p>Sampled commits by day · UTC</p>${empty?`<div class="quiet" role="status">No sampled commits in the ${days} days ending ${date(r.analyzed_at)}. ${Number.isFinite(latest)?'Latest sampled commit was on '+date(new Date(latest).toISOString())+'.':'No dated commits available.'}</div>`:`<svg viewBox="0 0 510 146" class="chart" role="group" aria-label="Daily commit counts from the retrieved sample">${[...new Set([0,Math.round(max/2),max])].map(n=>`<path d="M36 ${y(n)}H494" stroke="#343434" stroke-dasharray="3 5"/><text x="12" y="${y(n)+3}">${n}</text>`).join('')}<polygon points="36,115 ${pts} 494,115" fill="#286c68" fill-opacity=".19"/><polyline class="activityTrace" pathLength="1" points="${pts}" fill="none" stroke="#469e92" stroke-width="2.7" stroke-linejoin="round"/>${data.map((d,i)=>`<g class="sample-point" tabindex="0" role="img" aria-label="${d.date}, ${d.count} sampled commits"><rect x="${x(i)-7}" y="16" width="14" height="103" fill="transparent"/><g class="sample-tip" pointer-events="none"><line x1="${x(i)}" x2="${x(i)}" y1="22" y2="115" stroke="#cbcbcb" stroke-dasharray="3 4"/><circle cx="${x(i)}" cy="${y(d.count)}" r="4.5" fill="#469e92" stroke="#000" stroke-width="1.5"/><rect x="${Math.min(384,Math.max(8,x(i)-54))}" y="0" width="116" height="20" rx="5" fill="#363636"/><text x="${Math.min(384,Math.max(8,x(i)-54))+58}" y="14" text-anchor="middle">${d.date.slice(5)} · ${d.count} commits</text></g></g>`).join('')}${[0,Math.floor((days-1)/2),days-1].map((i,j)=>`<text x="${x(i)}" text-anchor="${['start','middle','end'][j]}" y="139">${date(data[i].date).split(',')[0]}</text>`).join('')}</svg>`}<small class="legend"><i></i>Commits in retrieved history</small></section>`;
+ const sampleStart=sampledFrom(r);
+ const first=Math.max(0,data.findIndex(d=>d.date>=sampleStart));
+ const label=(i       )=>i<first?'Outside sample':data[i].count+' '+plural(data[i].count,'commit');
+ const pts=data.map((d,i)=>`${x(i)},${y(d.count)}`).slice(first).join(' ');
+ return `<section class="panel chartpanel"><div class="panelhead"><h3>${ic('activity')} Commit activity</h3><div class="period" role="group" aria-label="Activity period">${[7,14,30].map(n=>`<button data-days="${n}" aria-pressed="${n===days}">${n}D</button>`).join('')}</div></div><p>Sampled commits by day · UTC</p>${empty?`<div class="quiet" role="status">No sampled commits in the ${days} days ending ${date(r.analyzed_at)}. ${Number.isFinite(latest)?'Latest sampled commit was on '+date(new Date(latest).toISOString())+'.':'No dated commits available.'}</div>`:`<svg viewBox="0 0 510 146" class="chart" role="group" aria-label="Daily commit counts from the retrieved sample">${[...new Set([0,Math.round(max/2),max])].map(n=>`<path d="M36 ${y(n)}H494" stroke="#343434" stroke-dasharray="3 5"/><text x="12" y="${y(n)+3}">${n}</text>`).join('')}<polygon points="${x(first)},115 ${pts} 494,115" fill="#286c68" fill-opacity=".19"/><polyline class="activityTrace" pathLength="1" points="${pts}" fill="none" stroke="#469e92" stroke-width="2.7" stroke-linejoin="round"/>${data.map((d,i)=>`<g class="sample-point" tabindex="0" role="img" aria-label="${d.date}, ${label(i)}"><rect x="${x(i)-7}" y="16" width="14" height="103" fill="transparent"/><g class="sample-tip" pointer-events="none"><line x1="${x(i)}" x2="${x(i)}" y1="22" y2="115" stroke="#cbcbcb" stroke-dasharray="3 4"/><circle cx="${x(i)}" cy="${y(d.count)}" r="4.5" fill="#469e92" stroke="#000" stroke-width="1.5"/><rect x="${Math.min(366,Math.max(4,x(i)-70))}" y="0" width="140" height="20" rx="5" fill="#363636"/><text x="${Math.min(366,Math.max(4,x(i)-70))+70}" y="14" text-anchor="middle">${d.date.slice(5)} · ${label(i)}</text></g></g>`).join('')}${[0,Math.floor((days-1)/2),days-1].map((i,j)=>`<text x="${x(i)}" text-anchor="${['start','middle','end'][j]}" y="139">${date(data[i].date).split(',')[0]}</text>`).join('')}</svg>`}<small class="legend"><i></i>Commits in retrieved history</small></section>`;
 }
 function languages(r       ){
  const entries=Object.entries(r.languages).sort((a,b)=>b[1]-a[1]),total=entries.reduce((a,e)=>a+e[1],0);
  if(!total)return '<section class="panel"><h3>Languages</h3><p>No language bytes reported by GitHub.</p></section>';
  const rows=entries.slice(0,3);if(entries.length>3)rows.push(['Other',entries.slice(3).reduce((a,e)=>a+e[1],0)]);
  let sum=0;const gradient=rows.map(([,n],i)=>{const start=sum;sum+=100*n/total;return `${colors[i]} ${start}% ${sum}%`}).join(',');
- return `<section class="panel"><div class="panelhead"><h3>${ic('code')} Languages</h3></div><p>Share of repository code by bytes</p><div class="langbody"><div class="donut" style="background:conic-gradient(${gradient})"><div><b>${entries.length}</b><small>languages</small></div></div><div class="langkey" role="list" aria-label="Language shares">${rows.map(([k,n],i)=>`<div role="listitem" title="${n.toLocaleString()} bytes"><i style="background:${colors[i]}"></i><span>${h(k)}</span><b>${(100*n/total).toFixed(1)}%</b></div>`).join('')}</div></div></section>`;
+ return `<section class="panel"><div class="panelhead"><h3>${ic('code')} Languages</h3></div><p>Share of repository code by bytes</p><div class="langbody"><div class="donut" style="background:conic-gradient(${gradient})"><div><b>${entries.length}</b> <small>${plural(entries.length,'language')}</small></div></div><div class="langkey" role="list" aria-label="Language shares">${rows.map(([k,n],i)=>`<div role="listitem" title="${n.toLocaleString()} bytes"><i style="background:${colors[i]}"></i><span>${h(k)}</span> <b>${(100*n/total).toFixed(1)}%</b></div>`).join('')}</div></div>${entries.length>3?`<details class="scope"><summary>Other languages</summary>${entries.slice(3).map(([name,n])=>`<p>${h(name)} ${(100*n/total).toFixed(2)}%</p>`).join('')}</details>`:''}</section>`;
 }
 const srcLink=(r       ,path       ,type='blob')=>h(r.url+'/'+type+'/'+r.head+'/'+path.split('/').map(encodeURIComponent).join('/'));
 
@@ -1153,11 +1213,15 @@ async function compareRevisions(r       ){
    const data=await request('https://api.github.com/repos/'+slug(r.url)+'/compare/'+encodeURIComponent(compareBase)+'...'+encodeURIComponent(compareHead)+'?per_page=1');
    if(!Array.isArray(data.files))throw Error('GitHub returned no file list for this comparison.');
    if(version===comparisonVersion)comparison=data;
- }catch(err){if(version===comparisonVersion)compareError=(err         ).message}
+ }catch(err){if(version===comparisonVersion){
+     if(snapshot && [403,429].includes((err                   ).status)){
+       useSnapshot();banner='GitHub access limited. Showing saved react/react snapshot.';render();
+     }else compareError=(err         ).message;
+   }}
  finally{if(version===comparisonVersion){comparing=false;render();if(view==='activity')root.querySelector             ('[data-compare]')?.focus({preventScroll:true})}}
 }
 function commitList(r       ,limit       ){return `<section class="panel list"><div class="panelhead"><h3>${ic('branch')} Recent commits</h3>${limit===4?'<button data-view="activity" class="textbtn">View activity</button>':''}</div>${r.commits.slice(0,limit).map(c=>`<div class="row"><a class="hash" href="${h(r.url)}/commit/${h(c.sha)}" target="_blank" rel="noreferrer">${h(c.sha.slice(0,7))}</a><span>${h(c.message)}</span><small>${date(c.date)}</small></div>`).join('')||'<p>No commits in this repository.</p>'}</section>`}
-function evidence(r       ){return `<section class="panel"><h3>${ic('insight')} Maintenance signals</h3><p>Evidence from the inspected revision</p>${signals(r).map(s=>`<div class="signal"><span>${h(s.name)}</span><small class="${s.path?'found':''}">${s.path?'Detected':s.uncertain?'Partial tree':'No match'}</small></div>`).join('')}</section>`}
+function evidence(r       ){return `<section class="panel"><h3>${ic('insight')} Maintenance signals</h3><p>Evidence from the inspected revision</p>${signals(r).map(s=>`<div class="signal"><span>${h(s.name)}</span><small class="${s.path?'found':''}">${s.path?'Detected':s.uncertain?(r.files.some(f=>f.path.includes('/'))?'Partial tree':'Root-only scan'):'No match'}</small></div>`).join('')}</section>`}
 function projectMap(r       ){
  const prefix=dir?dir+'/':'';
  const counts=new Map               ();
@@ -1174,7 +1238,7 @@ function projectMap(r       ){
  const parent=dir.split('/').slice(0,-1).join('/');
  return `<section class="panel mapPanel"><div class="panelhead"><h3>${ic('folder')} Project map</h3>
    ${dir?`<button class="textbtn" data-dir="${h(parent)}">Parent folder</button>`:''}</div>
-   <p>${h(dir||r.full_name)} · ${folders.length} immediate folders. Bars count indexed files beneath each folder.</p>
+   <p>${h(dir||r.full_name)} · ${folders.length} immediate ${plural(folders.length,'folder')}. Bars count indexed files beneath each folder.</p>
    ${r.truncated?'<p class="mapNote">Partial tree. Counts cover only the paths returned by GitHub.</p>':''}
    <div class="mapGrid">${folders.slice(0,12).map(([name,n])=>{
      const path=prefix+name;
@@ -1210,7 +1274,7 @@ function docs(r       ){const files=r.files.filter(f=>f.type==='blob'&&/(^|\/)(r
 function brief(r       ){
   const observations=signals(r).map(s=>s.name+' — '+(s.path || (s.uncertain?'unknown in partial tree':'no matching path')));
   return ['Review '+r.url+' at revision '+(r.head||'(empty repository)')+'.',
-    'Sample: '+r.commits.length+' commits and '+r.files.length+' paths. Tree coverage: '+(r.truncated?'partial':'complete returned tree')+'.',
+    'Sample: '+r.commits.length+' '+plural(r.commits.length,'commit')+' and '+r.files.length+' '+plural(r.files.length,'path')+'. Tree coverage: '+(r.truncated?'partial':'complete returned tree')+'.',
     ...observations,
     'Inspect the source before proposing up to three improvements. For each, cite the exact file and lines, explain the impact, suggest a minimal edit and give a verification step. State what you could not verify.'
   ].join('\n');
@@ -1301,7 +1365,7 @@ function traceSummary(item       ){
     const ref=item.sources[Number(id)-1];
     return ref?`<button type="button" class="refJump" data-ref="${id}" title="${h(ref.path)} · L${ref.start}">${match}</button>`:match;
   });
-  return `<div class="traceAnswer"><small>${item.context.length+1} files · ${item.sources.length} excerpts · Select a number to inspect its source</small>${html}</div>`;
+  return `<div class="traceAnswer"><small>${item.context.length+1} ${plural(item.context.length+1,'file')} · ${item.sources.length} excerpts · Select a number to inspect its source</small>${html}</div>`;
 }
 function reviewResult(r       ){
   const item=reviews[activeReview];
@@ -1365,7 +1429,7 @@ function ai(r       ){
  return `<section class="reviewDesk">
    <aside class="panel sourceContext">
      <div class="contextIcon">${ic('code',26)}</div>
-     <h3>Source context</h3>
+     ${sampleAnswer()}<h3>Source context</h3>
      ${file?`<p class="fileName">${h(file.path)}</p><dl>
        <div><dt>Branch</dt><dd>${h(r.default_branch)}</dd></div>
        <div><dt>Revision</dt><dd>${h(r.head.slice(0,7))}</dd></div>
@@ -1395,7 +1459,7 @@ function render(){
  lastRenderedView = view;
  const r=report,title=nav.find(n=>n[0]===view) [1];
  const body=view==='person'?developer():!r?'':view==='overview'?`<section class="reportOverview" aria-label="Repository overview">${head()}${stats(r)}<div class="charts">${activity(r)}${languages(r)}</div><div class="lower">${commitList(r,4)}${evidence(r)}</div></section>`:`${head()}${view==='activity'?activity(r)+comparisonPanel(r)+commitList(r,100):view==='folder'?projectMap(r)+toolPanel(r)+explorer(r):view==='book'?docs(r):view==='spark'?ai(r):recommendations(r)}`;
- root.innerHTML=`${sidebar()}<button class="scrim" aria-label="Close navigation" data-dismiss></button><div class="shell"><header><button id="toggle" aria-controls="side" aria-expanded="${document.body.classList.contains('menuopen')}" aria-label="Toggle navigation">${ic('menu',20)}</button><button class="mastBrand" data-search aria-label="Revlyth analyzer">Revlyth</button><nav><button data-view="overview">Overview</button><a href="${changes}">Changes</a><button data-view="spark">Investigation</button><button data-view="book">Docs</button></nav><button class="topbrand" data-search>${ic('scan',15)} Analyze repo <kbd>/</kbd></button></header><div class="content ${entering?'enterView':''}">${view==='overview'&&showSearch?hero():view==='person'?'':`<div class="eyebrow">REPOSITORY WORKSPACE</div><h1 class="pageh">${h(title)}</h1>`}${error&&!showSearch?`<div class="notice" role="alert">${h(error)}</div>`:''}${r&&view!=='person'?`<nav class="workspace" aria-label="Repository workspace">${[['overview','Overview'],['activity','Activity'],['files','Files'],['spark','Investigation'],['recommendations','Recommendations']].map(([id,name])=>`<button data-view="${id}" aria-label="${name}" aria-pressed="${route(id)===view}"><span>${name}</span>${id==="spark"?"<small>Desk</small>":id==="recommendations"?"<small>Review</small>":""}</button>`).join('')}</nav>`:''}${body||(!error?'<div class="notice" role="status">Loading repository evidence…</div>':'')}${r&&view!=='person'?`<details class="scope"><summary>Analysis scope & sources</summary><p>${r.commits.length} sampled commits · ${r.files.length} indexed paths · ${r.truncated?'partial tree':'complete returned tree'}. Open items include issues and pull requests.</p>${(r.notes||[]).map(n=>`<p>${h(n)}</p>`).join('')}<a href="${h(r.url)}" target="_blank" rel="noreferrer">View repository on GitHub</a></details>`:''}<footer>Revlyth <span>Made by <button data-view="person">Deep Datta Chaudhury</button></span></footer></div></div>`;
+ root.innerHTML=`${sidebar()}<button class="scrim" aria-label="Close navigation" data-dismiss></button><div class="shell"><header><button id="toggle" aria-controls="side" aria-expanded="${document.body.classList.contains('menuopen')}" aria-label="Toggle navigation">${ic('menu',20)}</button><button class="mastBrand" data-search aria-label="Revlyth analyzer">Revlyth</button><nav><button data-view="overview">Overview</button><a href="${changes}">Changes</a><button data-view="spark">Investigation</button><button data-view="book">Docs</button></nav><button class="topbrand" data-search>${ic('scan',15)} Analyze repo <kbd>/ or ${/Mac|iPhone|iPad/.test(globalThis.navigator?.platform||'')?'Cmd+K':'Ctrl+K'}</kbd></button></header><div role="status" data-quota>${h(quota.text)}</div>${banner?`<div role="status" class="notice">${h(banner)}</div>`:""}<div class="content ${entering?'enterView':''}">${view==='overview'&&showSearch?hero():view==='person'?'':`<div class="eyebrow">REPOSITORY WORKSPACE</div><h1 class="pageh">${h(title)}</h1>`}${error&&!showSearch?`<div class="notice" role="alert">${h(error)}</div>`:''}${r&&view!=='person'?`<nav class="workspace" aria-label="Repository workspace">${[['overview','Overview'],['activity','Activity'],['files','Files'],['spark','Investigation'],['recommendations','Recommendations']].map(([id,name])=>`<button data-view="${id}" aria-label="${name}" aria-pressed="${route(id)===view}"><span>${name}</span> ${id==="spark"?"<small>Desk</small>":id==="recommendations"?"<small>Review</small>":""}</button>`).join('')}</nav>`:''}${body||(!error?'<div class="notice" role="status">Loading repository evidence…</div>':'')}${r&&view!=='person'?`<details class="scope"><summary>Analysis scope & sources</summary><p>${r.commits.length} sampled ${plural(r.commits.length,'commit')} · ${r.files.length} indexed ${plural(r.files.length,'path')} · ${r.truncated?'partial tree':'complete returned tree'}. Open items include issues and pull requests.</p>${(r.notes||[]).map(n=>`<p>${h(n)}</p>`).join('')}<a href="${h(r.url)}" target="_blank" rel="noreferrer">View repository on GitHub</a></details>`:''}<footer>Revlyth <span>Made by <button data-view="person">Deep Datta Chaudhury</button></span></footer></div></div>`;
 }
 function closeMenu(){
  document.body.classList.remove('menuopen');
@@ -1435,7 +1499,7 @@ function readLocation(){
 window.addEventListener('hashchange',readLocation);
 document.addEventListener('keydown',event=>{
  if(event.key==='Escape' && document.body.classList.contains('menuopen')){closeMenu();return}
- if(((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k') || event.key==='/' && !event.ctrlKey && !event.metaKey && !event.altKey && !(event.target           )?.closest('input,textarea,select,[contenteditable=true]')){
+ if(((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k') || event.key==='/' && !event.ctrlKey && !event.metaKey && !event.altKey && !(event.target           )?.closest('input,textarea,select,[contenteditable]')){
    event.preventDefault();focusSearch();
  }
 });
@@ -1584,6 +1648,14 @@ root.addEventListener('change',e=>{const t=e.target                     ;if(t.id
  if(t.id==='history'){activeReview=Number(t.value);answer='';render();root.querySelector             ('#history')?.focus()}
  if(t.id==='days'){days=Number(t.value);render()}if(t.id==='source'){selectSource(t.value);render();root.querySelector             ('#source')?.focus()}});
 let sequence=0;
+let snapshot            =null;
+let banner='';
+function useSnapshot(){
+ if(!snapshot || report===snapshot)return;
+ resetComparison();compareBase='';compareHead='';report=snapshot;featured=true;
+ dir='';fileSearch='';selectSource('');
+}
+
 root.addEventListener('paste',event=>{
  const input=event.target                    ;
  if(input.id!=='repo' || busy)return;
@@ -1596,6 +1668,15 @@ root.addEventListener('paste',event=>{
 });
 root.addEventListener('submit',async e=>{
  e.preventDefault();const id=(e.target                   ).id;
+ if(id==='githubAccess'){
+   const value=root.querySelector                  ('#githubToken') .value.trim();
+   try{
+     if(value)sessionStorage.setItem('revlyth.github',value);
+     else sessionStorage.removeItem('revlyth.github');
+     quota.text='';error='';
+   }catch{error='Browser storage unavailable. Token was not saved.'}
+   render();return;
+ }
  if(id==='findLine' && lines){
    const term=root.querySelector                  ('#literal') .value;
    const offset=term===findText?line:0;
@@ -1607,14 +1688,21 @@ root.addEventListener('submit',async e=>{
  }
  if(id==='analyze' && !busy){
    const seq=++sequence;
-   busy=true;error='';render();
+   busy=true;error='';banner='';
+   if(api){useSnapshot();banner='Starting backend (~30–60s) — browse the saved snapshot meanwhile'}
+   render();
    try{
      const next=await loadRepo(query.trim(),api);
      if(seq!==sequence)return;
      resetComparison();compareBase='';compareHead='';report=next;featured=false;showSearch=false;dir='';fileSearch='';selectSource('');
-     busy=false;navigate('overview');
+     busy=false;banner='';query=next.url;navigate('overview');
    }catch(err){
-     busy=false;error=(err         ).message+(report?' The previous report is still displayed.':'');render();
+     busy=false;banner='';
+     const status=(err                    ).status;
+     if(snapshot && (status===403||status===429||err instanceof TypeError||(err         ).name==='TimeoutError'||(api && status && status>=500))){
+       useSnapshot();banner=(status===403||status===429?'GitHub access limited.':'Service unavailable.')+' Showing saved react/react snapshot.';
+     }else error=(err         ).message+(report?' The previous report is still displayed.':'');
+     render();
      if(view==='overview')root.querySelector             ('.notice[role="alert"]')?.scrollIntoView({block:'center'});
    }
  }
@@ -1655,9 +1743,13 @@ root.addEventListener('submit',async e=>{
          pinned.set(doc.path,doc.lines);
        }
        trace=traceEvidence(docs,prompt.split('Follow-up: ').at(-1) );
-       answer=`<p role="status">Comparing ${trace.sources.length} excerpts from ${docs.length} files…</p>`;render();
+       answer=`<p role="status">Comparing ${trace.sources.length} excerpts from ${docs.length} ${plural(docs.length,'file')}…</p>`;render();
      }
      if(explainApi && !localOnly && !useDevice){
+       if(api && explainApi===api){
+         answer='<p class="notice" role="status">Starting backend (~30\u201360s) \u2014 browse the saved snapshot meanwhile</p>';
+         render();
+       }
        try{
          const cloudEndpoint='https://revlyth-ai.dattachaudhurydeep17.workers.dev';
 
@@ -2196,7 +2288,7 @@ Promise.resolve({
     "files": "https://api.github.com/repos/react/react/git/trees/a18b5a6229d0d3762e30b8d3d38abd48625822d7"
   }
 }
-).then(r=>{if(sequence===0){report=r;render()}}).catch(()=>{if(sequence===0){error='Enter a repository URL to begin.';render()}});
+).then(r=>{snapshot=r;if(!report){report=r;render()}}).catch(()=>{if(sequence===0){error='Enter a repository URL to begin.';render()}});
 
 
 

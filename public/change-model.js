@@ -1,3 +1,4 @@
+import {request} from './model.js';
 // Normalize only facts supplied by GitHub or the captured Git comparison.
 const order = (a,b) => a < b ? -1 : a > b ? 1 : 0;
 const count = n => Number.isSafeInteger(n) && n >= 0 ? n : null;
@@ -35,14 +36,11 @@ export function repoName(value){
 export async function liveComparison(repo,base,head,signal){
   const root='https://api.github.com/repos/'+repoName(repo);
   async function get(path,label){
-    const r=await fetch(root+path,{signal,credentials:'omit',headers:{Accept:'application/vnd.github+json'}});
-    if(!r.ok){
-      const body=await r.json().catch(()=>({}));
-      if(r.status===429 || r.status===403 && (r.headers.get('X-RateLimit-Remaining')==='0'||/rate limit/i.test(body.message)||r.headers.has('Retry-After'))) throw Error('GitHub rate limit reached. Wait before retrying or explicitly choose the bundled snapshot.');
-      if(r.status===404||r.status===422)throw Error(label+' unavailable. Check the public repository name and revision spelling.');
-      throw Error('GitHub could not return '+label+' (HTTP '+r.status+').');
+    try{return await request(root+path,{signal,credentials:'omit',headers:{Accept:'application/vnd.github+json'}})}
+    catch(error){
+      if(error.status===404||error.status===422)throw Error(label+' unavailable. Check the public repository name and revision spelling.');
+      throw error;
     }
-    return r.json();
   }
   async function resolve(ref,label){
     if(!ref.trim())throw Error('Enter both revisions.');

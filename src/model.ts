@@ -7,14 +7,44 @@ export function slug(input:string){
   if(!repo || repo==='.' || repo==='..'||repo.length>100)throw Error('Enter a public URL such as https://github.com/pallets/flask.');
   return m![1]+'/'+repo;
 }
+export const quota={text:''};
+export function browserToken(){
+  try{return sessionStorage.getItem('revlyth.github')||''}catch{return ''}
+}
 export async function request(url:string, init:RequestInit={}){
-  const r=await fetch(url,{...init,signal:AbortSignal.timeout(45000)});
+  const github=url.startsWith('https://api.github.com/repos/');
+  const headers:Record<string,string>={...init.headers as Record<string,string>};
+  const token=github && browserToken();
+  if(token)headers.Authorization='Bearer '+token;
+  // Persist public responses only. Never share authenticated data across sessions.
+  const key=github && !token && !init.method ? 'revlyth.v1:'+url : '';
+  let saved;
+  if(key)try{
+    saved=JSON.parse(localStorage.getItem(key)||'null');
+    if(saved?.etag)headers['If-None-Match']=saved.etag;
+  }catch{/* Storage may be disabled. */}
+  const r=await fetch(url,{...init,headers,signal:init.signal||AbortSignal.timeout(github?20000:75000)});
+  if(github){
+    const remaining=r.headers?.get('x-ratelimit-remaining');
+    const reset=r.headers?.get('x-ratelimit-reset');
+    if(remaining!=null){
+      quota.text='GitHub · '+remaining+' requests left'+(reset?' · resets '+new Date(Number(reset)*1000).toLocaleTimeString():'');
+      if(typeof document!=='undefined')document.querySelectorAll?.('[data-quota]').forEach(el=>el.textContent=quota.text);
+    }
+    if(r.status===304 && saved)return saved.data;
+  }
   if(!r.ok){
     const body=await r.json().catch(()=>({}));
     const detail=typeof body.detail==='string'?body.detail:undefined;
-    throw Object.assign(Error(detail || ({403:'GitHub rate limit or access restriction. Try again later.',404:'Repository unavailable. Check that the URL points to a public repository.',429:'Request limit reached. Try again later.'} as Record<number,string>)[r.status] || 'The service could not complete this request.'),{status:r.status});
+    throw Object.assign(Error(detail || ({401:'Check or clear the GitHub token in GitHub access.',403:'GitHub rate limit or access restriction. Try again later.',404:'Repository unavailable. Check that the URL points to a public repository.',429:'GitHub rate limit reached. Try again later.'} as Record<number,string>)[r.status] || 'The service could not complete this request.'),{status:r.status});
   }
-  return r.json();
+  const data=await r.json();
+  const etag=key && r.headers?.get('etag');
+  if(etag && data?.private!==true)try{
+    const value=JSON.stringify({etag,data});
+    if(value.length<1000000)localStorage.setItem(key,value);
+  }catch{/* Quota exceeded. Keep the live result. */}
+  return data;
 }
 type GitCommit={sha:string,commit:{committer:{date:string},message:string}};
 const cache=new Map<string,{expires:number,data:Report}>();
@@ -23,7 +53,7 @@ export async function loadRepo(url:string,api:string):Promise<Report>{
   if(cached && cached.expires>Date.now()) return cached.data;
   let data:Report;
   if(api){
-    data=await request(api+'/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})});
+    data=await request(api+'/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:'https://github.com/'+name})});
   }else{
     const root='https://api.github.com/repos/'+name;
     const meta=await request(root);
@@ -33,8 +63,10 @@ export async function loadRepo(url:string,api:string):Promise<Report>{
     const [languages,tree]=await Promise.all([request(root+'/languages'),head?request(root+'/git/trees/'+head+'?recursive=1'):{tree:[],truncated:false}]);
     data={full_name:meta.full_name,url:meta.html_url,description:meta.description||'',stars:meta.stargazers_count,forks:meta.forks_count,open_items:meta.open_issues_count,watchers:meta.subscribers_count,default_branch:meta.default_branch,license:meta.license?.spdx_id||null,archived:meta.archived,pushed_at:meta.pushed_at,analyzed_at:new Date().toISOString(),languages,head,files:tree.tree.slice(0,5000),truncated:tree.truncated||tree.tree.length>5000,commits:commits.map(c=>({sha:c.sha,date:c.commit.committer.date,message:c.commit.message.split('\n')[0]}))};
   }
-  if(cache.size>=8)cache.delete(cache.keys().next().value!);
-  cache.set(key,{data,expires:Date.now()+300000});return data;
+  while(cache.size>6)cache.delete(cache.keys().next().value!);
+  const entry={data,expires:Date.now()+300000};
+  cache.set(key,entry);
+  cache.set(data.full_name.toLowerCase(),entry);return data;
 }
 export function buckets(commits:Commit[],end:Date,days:number){
   const day=86400000, last=Date.UTC(end.getUTCFullYear(),end.getUTCMonth(),end.getUTCDate()), first=last-(days-1)*day;
