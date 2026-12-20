@@ -249,6 +249,7 @@ test('frontend cloudEndpoint preserves HTTP status/timeout messages and falls ba
   async function runExplainCase(workerResponder) {
     const events = {};
     const timeoutsSeen = [];
+    let attempts=0;
     const root = {
       dataset: {},
       insertAdjacentHTML() {},
@@ -264,6 +265,7 @@ test('frontend cloudEndpoint preserves HTTP status/timeout messages and falls ba
     };
     const fetchMock = async (url) => {
       if (String(url).startsWith('https://revlyth-ai.dattachaudhurydeep17.workers.dev')) {
+        attempts++;
         return workerResponder();
       }
       if (String(url).includes('api.github.com/repos/')) {
@@ -284,6 +286,7 @@ test('frontend cloudEndpoint preserves HTTP status/timeout messages and falls ba
 
     const context = {
       fetch: fetchMock,
+      setTimeout,
       AbortSignal: FakeAbortSignal,
       atob: (s) => Buffer.from(s, 'base64').toString('binary'),
       TextDecoder,
@@ -304,7 +307,7 @@ test('frontend cloudEndpoint preserves HTTP status/timeout messages and falls ba
     events.input({ target: { id: 'question', value: 'What does this file do?' } });
     await events.submit({ preventDefault() {}, target: { id: 'explain' }, submitter: null });
     await new Promise((r) => setTimeout(r, 10));
-    return { html: root.innerHTML, timeoutsSeen };
+    return { html: root.innerHTML, timeoutsSeen, attempts };
   }
 
   // 502 Citation validation failure
@@ -312,6 +315,7 @@ test('frontend cloudEndpoint preserves HTTP status/timeout messages and falls ba
     new Response(JSON.stringify({ error: 'Source citation validation failed', code: 'CITATION_VALIDATION_FAILED' }), { status: 502 })
   );
   assert.ok(r502.timeoutsSeen.includes(30000));
+  assert.equal(r502.attempts,2);
   assert.match(r502.html, /AI could not verify citations against the selected source\./);
   assert.match(r502.html, /Source review · no AI/);
 
@@ -319,6 +323,7 @@ test('frontend cloudEndpoint preserves HTTP status/timeout messages and falls ba
   const r429 = await runExplainCase(async () =>
     new Response(JSON.stringify({ error: 'Rate limit reached', code: 'RATE_LIMITED' }), { status: 429 })
   );
+  assert.equal(r429.attempts,1);
   assert.match(r429.html, /AI request limit reached/);
   assert.match(r429.html, /Source review · no AI/);
 
@@ -326,6 +331,7 @@ test('frontend cloudEndpoint preserves HTTP status/timeout messages and falls ba
   const r400 = await runExplainCase(async () =>
     new Response(JSON.stringify({ error: 'Invalid source evidence', code: 'INVALID_SOURCE_EVIDENCE' }), { status: 400 })
   );
+  assert.equal(r400.attempts,1);
   assert.match(r400.html, /The selected source excerpts could not be processed by AI\./);
   assert.match(r400.html, /Source review · no AI/);
 
@@ -333,6 +339,7 @@ test('frontend cloudEndpoint preserves HTTP status/timeout messages and falls ba
   const r503 = await runExplainCase(async () =>
     new Response(JSON.stringify({ error: 'Service unavailable', code: 'SERVICE_UNAVAILABLE' }), { status: 503 })
   );
+  assert.equal(r503.attempts,2);
   assert.match(r503.html, /Cloud AI is temporarily unavailable\./);
   assert.match(r503.html, /Source review · no AI/);
 

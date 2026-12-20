@@ -119,7 +119,7 @@ test('JSON overview cites exact configuration without a manual range',()=>{
   const path='.devcontainer/devcontainer.json';
   const lines=['{','  "name": "pallets/flask",','  "image": "python:3",','  "customizations": {}','}'];
   const result=sourceReview(path,lines,'What does this file do, and which lines show it?');
-  assert.match(result.answer,/image/);
+  assert.match(result.answer,/selects the container image/);
   assert.deepEqual(result.sources,[{path,start:1,end:5,excerpt:lines.join('\n')}]);
   assert.equal(sourceReview(path,lines,'Explain lines 2-3').sources[0].excerpt,lines.slice(1,3).join('\n'));
 });

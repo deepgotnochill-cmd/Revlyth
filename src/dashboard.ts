@@ -5,8 +5,10 @@ type SourceRef = {path:string; start:number; end:number; excerpt:string};
 type Review = {context?:string[]; origin?:string; requestKey?:string; prompt:string; original:string; draft:string; sources:SourceRef[]};
 
 const root=document.querySelector<HTMLElement>('#revlyth')!;
-const api=(root.dataset.api||'').replace(/\/$/,'');
-const explainApi = location.origin === 'https://deepgotnochill-cmd.github.io' ? 'https://revlyth-ai.dattachaudhurydeep17.workers.dev' : api;
+// Pages never needs the optional self-hosted Postgres service.
+const pages=location.origin==='https://deepgotnochill-cmd.github.io';
+const api=pages?'':(root.dataset.api||'').replace(/\/$/,'');
+const explainApi = pages ? 'https://revlyth-ai.dattachaudhurydeep17.workers.dev' : api;
 const paths:Record<string,string>={
  lens:'<path d="M12 2 22 8v8l-10 6-10-6V8z M2 8l10 6 10-6 M12 14v8"/>',
  overview:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
@@ -76,7 +78,7 @@ const capabilities=[
  ['branch','3-dot diffs','Compare changes from a common ancestor.'],
  ['link','Import tracing','Resolve relative imports against the tree.'],
  ['activity','Maintenance signals','Check for tests, docs and workflows.'],
- ['scan','pgvector RAG','Retrieve relevant lines with the API enabled.'],
+ ['scan',api?'pgvector RAG':'Cited explanations','Review exact source lines at the selected commit.'],
  ['terminal','Static + Docker modes','Run in a browser or host the full stack.'],
  ['file','Markdown export','Save review notes with source links.'],
  ['eye','Zero-key snapshot mode','Explore a saved revision offline.'],
@@ -120,7 +122,7 @@ function showcase(r:Report){
  <article><h2>Revision diffs</h2><p>Revlyth · saved three-dot comparison</p><code>${diffRange}</code><strong>+1308 <span>−81</span></strong>
  <details><summary>Open first · api/main.py</summary>Source paths rank above tests and documentation. Ties follow filename order.</details>
  <a href="${changes}#sample">Open comparison ↗</a></article></div>
- <section class="cap">${capabilities.map(([icon,title,copy])=>`<article>${ic(icon,22)}<h3>${title==='pgvector RAG'?`<button data-view="spark">${title} · ${modeLabel(api)}</button>`:title}</h3><p>${copy}</p></article>`).join('')}</section>${launchEvidence()}`;
+ <section class="cap">${capabilities.map(([icon,title,copy])=>`<article>${ic(icon,22)}<h3>${icon==='scan'?`<button data-view="spark">${title} · ${modeLabel(explainApi)}</button>`:title}</h3><p>${copy}</p></article>`).join('')}</section>${launchEvidence()}`;
 }
 function hero(){return `<section class="introStage">${streams()}<div>
  <h1><span>Read between</span> <span>the commits.</span></h1>
@@ -782,45 +784,60 @@ root.addEventListener('submit',async e=>{
           answer='<p role="status">Revlyth AI is analyzing your repository...</p>';
           render();
 
-          const response=await fetch(cloudEndpoint+'/explain',{
-            method:'POST',
-            headers:{
-              'Content-Type':'application/json'
-            },
-            body:JSON.stringify({
-              question:message,
-              sources:evidence
-            }),
-            signal:AbortSignal.timeout(30000)
-          });
+          // One user action, one deadline and at most one transient retry.
+          const signal=AbortSignal.timeout(30000);
+          const body=JSON.stringify({question:message,sources:evidence});
+          const askCloud=async()=>{
+            const response=await fetch(cloudEndpoint+'/explain',{
+              method:'POST',headers:{'Content-Type':'application/json'},body,signal
+            });
+            if(!response.ok){
+              const errBody=await response.json().catch(()=>null) as {error?:string;code?:string}|null;
+              if(token!==aiToken)return;
+              throw Object.assign(cloudError(response.status,errBody),{
+                retryAfter:response.headers.has('Retry-After')
+              });
+            }
 
-          if(token!==aiToken)return;
+            const generated=await response.json();
 
-          if(!response.ok){
-            const errBody=await response.json().catch(()=>null) as {error?:string;code?:string}|null;
             if(token!==aiToken)return;
-            throw cloudError(response.status,errBody);
+
+            if(
+              typeof generated?.answer!=='string' ||
+              !generated.answer.trim() ||
+              !Array.isArray(generated.sources) ||
+              generated.sources.length!==evidence.length ||
+              !generated.sources.every((s:SourceRef,i:number)=>
+                s.path===evidence[i].path &&
+                s.start===evidence[i].start &&
+                s.end===evidence[i].end &&
+                s.excerpt===evidence[i].excerpt
+              )
+            ){
+              throw cloudError(502,{code:'CITATION_VALIDATION_FAILED'});
+            }
+
+            return generated;
+          };
+          let generated;
+          try{
+            generated=await askCloud();
+          }catch(err){
+            const failure=err as Error & {status?:number;code?:string;retryAfter?:boolean};
+            const temporary=[500,502,503,504].includes(failure.status||0) ||
+              failure.name==='TypeError' || failure.name==='SyntaxError';
+            if(token!==aiToken)return;
+            if(!temporary || failure.retryAfter || failure.code==='RATE_LIMITED' ||
+              signal.aborted || globalThis.navigator?.onLine===false)throw err;
+            answer='<p role="status">Retrying AI once with the same pinned lines.</p>';
+            render();
+            await new Promise(resolve=>setTimeout(resolve,800));
+            if(token!==aiToken)return;
+            signal.throwIfAborted();
+            generated=await askCloud();
           }
-
-          const generated=await response.json();
-
-          if(token!==aiToken)return;
-
-          if(
-            typeof generated.answer!=='string' ||
-            !generated.answer.trim() ||
-            !Array.isArray(generated.sources) ||
-            generated.sources.length!==evidence.length ||
-            !generated.sources.every((s:SourceRef,i:number)=>
-              s.path===evidence[i].path &&
-              s.start===evidence[i].start &&
-              s.end===evidence[i].end &&
-              s.excerpt===evidence[i].excerpt
-            )
-          ){
-            throw cloudError(502,{code:'CITATION_VALIDATION_FAILED'});
-          }
-
+          if(token!==aiToken || !generated)return;
           result={
             answer:generated.answer,
             sources:evidence
@@ -852,7 +869,7 @@ root.addEventListener('submit',async e=>{
      if(token!==aiToken)return;
      if(reason && trace){
        result=trace;
-       if(!localOnly && device==='available'){
+       if(!localOnly && (!pages || useDevice) && device==='available'){
          const generated=await deviceReview(message,trace.sources).catch(()=>null);
          if(token!==aiToken)return;
          if(generated && verifyTrace(generated,trace.sources)){result=generated;onDevice=true}
@@ -871,7 +888,7 @@ root.addEventListener('submit',async e=>{
          return;
        }
        result=sourceReview(path,lines,prompt,chosenStyle);
-       if(!localOnly && device==='available'){
+       if(!localOnly && (!pages || useDevice) && device==='available'){
          answer='<p role="status">Reviewing the pinned source on this device…</p>';render();
          const evidence=/\b(?:lines?\s*|L)\d+/i.test(prompt)?result.sources:deviceEvidence(lines,result.sources);
          const generated=await deviceReview(message,evidence).catch(()=>null);

@@ -237,7 +237,16 @@ export function sourceReview(path:string, lines:string[], question:string, style
       const data=JSON.parse(raw);
       summary=Array.isArray(data)?'JSON array':data!==null && typeof data==='object'?'JSON object':'JSON value';
     }catch{summary='Source excerpt (comments or non-standard JSON syntax)'}
-    const detail=keys.map(f=>'L'+(f.index+1)+' - "'+f.key+'"').join('\n');
+    const descriptions:Record<string,string>=/devcontainer\.json$/i.test(path)?{
+      image:'selects the container image',customizations:'configures development tools',
+      postCreateCommand:'specifies the command to run after creation',
+      features:'lists additional container features',forwardPorts:'lists ports to forward'
+    }:/package\.json$/i.test(path)?{
+      scripts:'defines commands for this project',dependencies:'lists runtime dependencies',
+      devDependencies:'lists development dependencies',engines:'specifies supported runtime versions'
+    }:{};
+    const detail=keys.map(f=>'L'+(f.index+1)+' - "'+f.key+'"'+
+      (Object.hasOwn(descriptions,f.key)?' '+descriptions[f.key]:'')).join('\n');
     return {answer:summary+' in '+path+' (lines '+ref.start+'-'+ref.end+').\n'+
       (detail||ref.excerpt)+(tests?'\nCheck the cited values against the schema expected by the consuming application.':''),
       sources:[ref]};

@@ -22,7 +22,7 @@ async function openDashboard(hash = '', fetch, LanguageModel, origin='') {
       focus() { focus = selector; },
     }),
   };
-  const context = {fetch, LanguageModel, AbortSignal, atob, TextDecoder, Uint8Array,
+  const context = {fetch, setTimeout, LanguageModel, AbortSignal, atob, TextDecoder, Uint8Array,
     location,
     document: {
       querySelector: () => root,
@@ -422,5 +422,34 @@ test('hosted Explain this file submits JSON and displays verified AI citations',
   await app.events.submit({preventDefault(){},target:{id:'explain'}});
   assert.equal(calls,1);
   assert.match(app.root.innerHTML,/The image uses Python 3/);
+  assert.match(app.root.innerHTML,/AI answer/);
+});
+
+test('Pages analyzes directly with a dead configured backend and recovers AI in one click',async()=>{
+  const report=JSON.parse(await readFile('public/featured.json','utf8'));
+  const path='config.json',raw='{"image":"python:3"}';
+  const urls=[],attempts=[];
+  const app=await openDashboard('',async(url,init)=>{
+    urls.push(url);
+    if(url.includes('/contents/'))return Response.json({path,size:raw.length,type:'file',encoding:'base64',content:Buffer.from(raw).toString('base64')});
+    if(url.includes('/commits?'))return Response.json([{sha:report.head,commit:{committer:{date:report.analyzed_at},message:'Example'}}]);
+    if(url.includes('/git/trees/'))return Response.json({tree:[{path,type:'blob',size:raw.length}],truncated:false});
+    if(url.endsWith('/languages'))return Response.json({});
+    if(url.startsWith('https://api.github.com/'))return Response.json({...report,private:false,html_url:report.url,stargazers_count:1,forks_count:0,open_issues_count:0,subscribers_count:0});
+    if(!url.endsWith('.workers.dev/explain'))throw Error('Unexpected service');
+    attempts.push(init);
+    if(attempts.length===1)return Response.json({code:'PROVIDER_TIMEOUT'},{status:503});
+    return Response.json({answer:'A Python image is specified [1].',sources:JSON.parse(init.body).sources});
+  },undefined,'https://deepgotnochill-cmd.github.io');
+  app.events.input({target:{id:'repo',value:report.url}});
+  await app.events.submit({preventDefault(){},target:{id:'analyze'}});
+  app.click({view:'spark'});
+  app.events.input({target:{id:'question',value:'Explain this file'}});
+  await app.events.submit({preventDefault(){},target:{id:'explain'}});
+  assert.ok(urls.every(url=>url.startsWith('https://api.github.com/')||url.endsWith('.workers.dev/explain')));
+  assert.equal(attempts.length,2);
+  assert.equal(attempts[0].body,attempts[1].body);
+  assert.equal(attempts[0].signal,attempts[1].signal);
+  assert.match(app.root.innerHTML,/A Python image is specified/);
   assert.match(app.root.innerHTML,/AI answer/);
 });

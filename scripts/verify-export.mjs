@@ -4,6 +4,19 @@ import {introCSS, introMarkup} from '../src/intro.ts';
 import {readFileSync,statSync,readdirSync} from 'node:fs';
 import {join,relative,resolve,sep} from 'node:path';
 
+// Version the entire browser module graph, including transitive imports.
+const release=process.env.GITHUB_SHA;
+if(release){
+  if(!/^[a-f0-9]{40}$/.test(release))throw Error('Invalid build revision');
+  for(const name of ['dashboard.js','changes.js','change-model.js','changes.html']){
+    const file=join('out',name);
+    const text=readFileSync(file,'utf8');
+    writeFileSync(file,text.replace(/(from ['"]|src=")(\.\/[\w-]+\.js)(?=['"])/g,'$1$2?v='+release));
+  }
+  if(!readFileSync('out/index.html','utf8').includes('dashboard.js?v='+release))
+    throw Error('Missing release version on dashboard entry point');
+}
+
 // Catch a missing first-paint shell or a stale portable build before publishing.
 const normalize = text => text.replace(/\s+/g, ' ');
 for (const file of ['out/index.html', 'Revlyth.html']) {
